@@ -19,12 +19,15 @@ import {
   type FloatingPopup,
 } from "../entities/NPCEntity";
 import { FloorRenderer } from "../floors/FloorRenderer";
+import { ResidentialFloor } from "../floors/ResidentialFloor";
 import { BigNumber } from "../models/BigNumber";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { t } from "../systems/I18n";
 import { openAddLevelModal } from "../ui/AddLevelModal";
+import { openFloorRenameModal } from "../ui/FloorRenameModal";
 import type { ModalManager } from "../ui/ModalManager";
+import { openResidentialInspectModal } from "../ui/ResidentialInspectModal";
 import { openVipChoiceModal, openVipDropConfirmModal } from "../ui/VipChoiceModal";
 import { ElevatorSystem, MAX_VIP_QUEUE_SIZE } from "./ElevatorSystem";
 
@@ -67,6 +70,7 @@ export class TowerView {
   private flashTimerSec = 0;
   private toastText: string | null = null;
   private toastTimerSec = 0;
+  private coupleHeartTimerSec = 2.5;
 
   // Dynamic rect for floating ADD LEVEL button (matching Tiny Death Star top-center slot)
   private readonly addLevelRect: Rect = { x: 56, y: TOP_HUD_HEIGHT + 6, w: 140, h: 30 };
@@ -169,10 +173,34 @@ export class TowerView {
         AudioManager.getInstance().playTap();
         this.flashFloorIndex = floor.floorIndex;
         this.flashTimerSec = 0.22;
+
+        if (floor.type === "residential" && floor.constructionRemainingSec <= 0) {
+          this.openResidentialModal(floor.floorIndex);
+          return true;
+        }
+
+        if (floor.type !== "cargo_bay" && floor.type !== "lobby") {
+          openFloorRenameModal({
+            modalManager: this.modalManager,
+            floorIndex: floor.floorIndex,
+            onRenamed: (newName) => this.showToast(`F${floor.floorIndex} - ${newName}`),
+          });
+          return true;
+        }
+
         this.showToast(`F${floor.floorIndex} - ${floor.name}`);
         return true;
       }),
     );
+  }
+
+  public openResidentialModal(floorIndex: number, initialTab: "neighbors" | "decorate" = "neighbors"): void {
+    openResidentialInspectModal({
+      modalManager: this.modalManager,
+      floorIndex,
+      initialTab,
+      onToast: (msg) => this.showToast(msg),
+    });
   }
 
   public getElevatorSystem(): ElevatorSystem {
@@ -293,6 +321,24 @@ export class TowerView {
     }
 
     updateFloatingPopups(this.popups, dtSec);
+
+    // Gentle periodic floating hearts on residential floors housing a Couple
+    const gm = GameManager.getInstance();
+    this.coupleHeartTimerSec -= dtSec;
+    if (this.coupleHeartTimerSec <= 0) {
+      this.coupleHeartTimerSec = gm.getState().settings.reducedMotion ? 5.5 : 3.2;
+      for (const floor of gm.getState().floors) {
+        if (!ResidentialFloor.isCoupleFloor(floor)) continue;
+        const floorTopWorldY = Camera.getFloorTopWorldY(floor.floorIndex);
+        this.spawnPopup({
+          kind: "heart",
+          x: SHAFT_WIDTH + 64 + Math.random() * 64,
+          y: floorTopWorldY + 34,
+          durationSec: 1.5,
+          worldSpace: true,
+        });
+      }
+    }
 
     if (!this.camera.isPaused()) {
       this.elevatorSystem.update(dtSec);

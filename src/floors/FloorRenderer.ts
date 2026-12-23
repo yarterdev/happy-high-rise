@@ -12,6 +12,7 @@ import {
 import type { AssetLoader } from "../engine/AssetLoader";
 import type { FloorData, FloorType } from "../models/GameTypes";
 import { t } from "../systems/I18n";
+import { ResidentialFloor } from "./ResidentialFloor";
 
 const SPECIAL_HEADER_COLORS: Partial<Record<FloorType, string>> = {
   lobby: "#6a7491",
@@ -42,9 +43,11 @@ function formatTimer(seconds: number): string {
  */
 export class FloorRenderer {
   private readonly assets: AssetLoader;
+  private readonly residentialFloor: ResidentialFloor;
 
   constructor(assets: AssetLoader) {
     this.assets = assets;
+    this.residentialFloor = new ResidentialFloor(assets);
   }
 
   public isVisible(screenY: number): boolean {
@@ -97,19 +100,12 @@ export class FloorRenderer {
     const roomY = sy + HEADER_HEIGHT;
 
     if (floor.type === "residential") {
-      // Soft daylight sky backdrop visible behind transparent apartment window cutouts
-      ctx.fillStyle = "#8dc8f7";
-      ctx.fillRect(fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
-      ctx.fillStyle = "#bce2ff";
-      ctx.fillRect(fx, roomY + 18, FLOOR_WIDTH, 16);
-      ctx.fillStyle = "#e6f5ff";
-      ctx.fillRect(fx, roomY + 26, FLOOR_WIDTH, 12);
+      this.residentialFloor.renderInterior(ctx, floor, sy);
     } else {
       ctx.fillStyle = PALETTE.inkOutline;
       ctx.fillRect(fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
+      this.assets.drawSprite(ctx, floor.spriteKey, fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
     }
-
-    this.assets.drawSprite(ctx, floor.spriteKey, fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
 
     // Construction scaffolding overlay if under construction
     if (floor.constructionRemainingSec > 0) {
@@ -137,47 +133,31 @@ export class FloorRenderer {
     }
 
     // 2. Floor Header Bar (12px height at sy)
-    ctx.fillStyle = headerColor;
-    ctx.fillRect(fx, sy, FLOOR_WIDTH, HEADER_HEIGHT);
-    ctx.fillStyle = "rgba(255,255,255,0.26)";
-    ctx.fillRect(fx, sy, FLOOR_WIDTH, 1);
-    ctx.fillStyle = PALETTE.inkOutline;
-    ctx.fillRect(fx, sy + HEADER_HEIGHT - 1, FLOOR_WIDTH, 1);
-
-    const displayName =
-      floor.type === "lobby"
-        ? t("hud.arrivals")
-        : floor.type === "cargo_bay"
-          ? t("hud.cargo_bay")
-          : floor.name;
-
     if (floor.type === "residential") {
-      // Occupied / empty Neighbor silhouette pips on left (matching 5889.png)
-      for (let i = 0; i < 2; i++) {
-        const occupied = i < floor.residentIds.length;
-        this.assets.drawSprite(
-          ctx,
-          occupied ? "silhouette_filled" : "silhouette_empty",
-          fx + 3 + i * 9,
-          sy + 1,
-          8,
-          8,
-        );
-      }
-      this.assets.drawPixelText(ctx, displayName, fx + 24 + (FLOOR_WIDTH - 28) / 2, sy + 6, "#fff6e5", {
-        align: "center",
-        baseline: "middle",
-        shadowColor: PALETTE.inkOutline,
-        maxWidth: FLOOR_WIDTH - 28,
-      });
-    } else if (floor.type === "lobby" || floor.type === "cargo_bay") {
-      this.assets.drawPixelText(ctx, displayName, fx + FLOOR_WIDTH / 2, sy + 6, "#fff6e5", {
-        align: "center",
-        baseline: "middle",
-        shadowColor: PALETTE.inkOutline,
-        maxWidth: FLOOR_WIDTH - 8,
-      });
+      this.residentialFloor.renderHeader(ctx, floor, sy);
     } else {
+      ctx.fillStyle = headerColor;
+      ctx.fillRect(fx, sy, FLOOR_WIDTH, HEADER_HEIGHT);
+      ctx.fillStyle = "rgba(255,255,255,0.26)";
+      ctx.fillRect(fx, sy, FLOOR_WIDTH, 1);
+      ctx.fillStyle = PALETTE.inkOutline;
+      ctx.fillRect(fx, sy + HEADER_HEIGHT - 1, FLOOR_WIDTH, 1);
+
+      const displayName =
+        floor.type === "lobby"
+          ? t("hud.arrivals")
+          : floor.type === "cargo_bay"
+            ? t("hud.cargo_bay")
+            : floor.name;
+
+      if (floor.type === "lobby" || floor.type === "cargo_bay") {
+        this.assets.drawPixelText(ctx, displayName, fx + FLOOR_WIDTH / 2, sy + 6, "#fff6e5", {
+          align: "center",
+          baseline: "middle",
+          shadowColor: PALETTE.inkOutline,
+          maxWidth: FLOOR_WIDTH - 8,
+        });
+      } else {
       // Commercial floor header: 3 stock pips on left, localized CLOSED/STOCK! on right
       const isConstructing = floor.constructionRemainingSec > 0;
       const hasAnyWorker = floor.workerIds.some((id) => id !== null);
@@ -220,12 +200,13 @@ export class FloorRenderer {
         maxWidth: Math.max(40, titleAreaRight - titleAreaLeft),
       });
 
-      if (rightLabel) {
-        this.assets.drawPixelText(ctx, rightLabel, fx + FLOOR_WIDTH - 3, sy + 6, rightColor, {
-          align: "right",
-          baseline: "middle",
-          shadowColor: PALETTE.inkOutline,
-        });
+        if (rightLabel) {
+          this.assets.drawPixelText(ctx, rightLabel, fx + FLOOR_WIDTH - 3, sy + 6, rightColor, {
+            align: "right",
+            baseline: "middle",
+            shadowColor: PALETTE.inkOutline,
+          });
+        }
       }
     }
 

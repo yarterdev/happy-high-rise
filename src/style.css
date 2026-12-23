@@ -348,3 +348,343 @@ body.large-text #modal-root {
   flex-direction: column;
   gap: calc(5px * var(--ui-scale));
 }
+
+/* --- Step 6: Residential Inspect Modal --- */
+.hhr-res-modal {
+  width: 94%;
+  max-height: 90%;
+  gap: calc(5px * var(--ui-scale));
+}
+
+.hhr-res-header {
+  align-items: center;
+}
+
+.hhr-res-title-group {
+  display: flex;
+  align-items: center;
+  gap: calc(5px * var(--ui-scale));
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.hhr-res-title-group .hhr-modal-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.88em;
+}
+
+.hhr-rename-form {
+  display: flex;
+  align-items: center;
+  gap: calc(3px * var(--ui-scale));
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.hhr-rename-input {
+  flex: 1;
+  min-inline-size: 0;
+  padding: calc(3px * var(--ui-scale)) calc(5px * var(--ui-scale));
+  background: #0d1424;
+  color: #fff6e5;
+  border: 2px solid var(--cyan-bevel);
+  font-family: inherit;
+  font-size: 0.78em;
+  text-transform: uppercase;
+}
+
+.hhr-mini-btn {
+  flex-shrink: 0;
+  padding: calc(2px * var(--ui-scale)) calc(5px * var(--ui-scale));
+  background: #2b3c60;
+  color: #fff6e5;
+  border: 2px solid var(--ink-outline);
+  border-radius: calc(3px * var(--ui-scale));
+  font-size: 0.65em;
+  cursor: pointer;
+}
+
+.hhr-mini-btn.is-green {
+  background: var(--emerald-button);
+}
+
+.hhr-mini-btn.is-danger {
+  background: var(--crimson-alert);
+}
+
+.hhr-tab-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.hhr-tab-btn {
+  padding: calc(5px * var(--ui-scale));
+  background: #1b243b;
+  color: #b7c4e0;
+  border: 2px solid #304166;
+  border-radius: calc(3px * var(--ui-scale));
+  font-size: 0.76em;
+  cursor: pointer;
+}
+
+.hhr-tab-btn.is-active {
+  background: #2d4c7a;
+  color: var(--gold-highlight);
+  border-color: var(--gold-highlight);
+}
+
+.hhr-res-status {
+  padding: calc(3px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  background: #4f202c;
+  border: 1px solid var(--crimson-alert);
+  color: #ffd1dc;
+  font-size: 0.7em;
+  text-align: center;
+}
+
+.hhr-res-section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--ui-scale));
+}
+
+.hhr-empty-card {
+  padding: calc(10px * var(--ui-scale));
+  background: #1c243b;
+  border: 1px dashed #4a5e8c;
+  text-align: center;
+}
+
+.hhr-empty-card strong {
+  color: var(--gold-highlight);
+  font-size: 0.85em;
+}
+
+.hhr-empty-card p {
+  margin: calc(4px * var(--ui-scale)) 0 0;
+  color: #b7c4e0;
+  font-size: 0.7em;
+}
+
+.hhr-nbr-card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale));
+  background: #1b2540;
+  border: 2px solid #334873;
+  border-radius: calc(3px * var(--ui-scale));
+}
+
+.hhr-nbr-top {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(6px * var(--ui-scale));
+}
+
+.hhr-nbr-portrait {
+  position: relative;
+  flex-shrink: 0;
+  width: calc(34px * var(--ui-scale));
+  height: calc(48px * var(--ui-scale));
+  background: #273457;
+  border: 2px solid var(--ink-outline);
+  overflow: visible;
+}
+
+.hhr-nbr-species {
+  position: absolute;
+  left: 50%;
+  bottom: calc(2px * var(--ui-scale));
+  width: calc(24px * var(--ui-scale));
+  height: calc(33px * var(--ui-scale));
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hhr-nbr-hat {
+  position: absolute;
+  left: 50%;
+  /* Matches NPCEntity: crown sits at (species bottom - 33px + headOffset*1.5) */
+  bottom: calc((2 + 33 - 6 - var(--hat-head-offset, 0) * 1.5) * var(--ui-scale));
+  width: calc(21px * var(--ui-scale));
+  height: calc(15px * var(--ui-scale));
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+}
+
+.hhr-nbr-meta {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(2px * var(--ui-scale));
+}
+
+.hhr-nbr-name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.hhr-nbr-name-line strong {
+  font-size: 0.85em;
+  color: #fff6e5;
+}
+
+.hhr-rel-badge {
+  padding: 1px calc(4px * var(--ui-scale));
+  font-size: 0.58em;
+  border: 1px solid var(--ink-outline);
+  border-radius: 2px;
+  color: #fff6e5;
+  background: #46577a;
+}
+
+.hhr-rel-badge.is-couple {
+  background: #c74b7a;
+}
+
+.hhr-rel-badge.is-roommates {
+  background: #4f8564;
+}
+
+.hhr-nbr-sub {
+  font-size: 0.64em;
+  color: #dbe4f7;
+  line-height: 1.25;
+}
+
+.hhr-dream-pip {
+  margin-left: calc(3px * var(--ui-scale));
+  padding: 0 3px;
+  background: var(--gold-highlight);
+  color: var(--ink-outline);
+  font-size: 0.85em;
+}
+
+.hhr-skill-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.hhr-skill-chip {
+  padding: 1px 3px;
+  background: #121a2d;
+  border: 1px solid #2e4066;
+  color: #9ed4ff;
+  font-size: 0.58em;
+}
+
+.hhr-evict-btn {
+  align-self: flex-start;
+  background: #5a2a38;
+  color: #ffd1dc;
+}
+
+.hhr-hat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(3px * var(--ui-scale));
+}
+
+.hhr-hat-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: calc(3px * var(--ui-scale)) 2px;
+  background: #121a2d;
+  color: #dbe4f7;
+  border: 2px solid #2d3e63;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.hhr-hat-btn.is-selected {
+  border-color: var(--gold-highlight);
+  background: #273759;
+  color: var(--gold-highlight);
+}
+
+.hhr-hat-btn img {
+  width: calc(21px * var(--ui-scale));
+  height: calc(15px * var(--ui-scale));
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hhr-hat-none {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(15px * var(--ui-scale));
+  color: #8f98ab;
+  font-size: 0.9em;
+}
+
+.hhr-hat-btn small {
+  font-size: 0.56em;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.hhr-decor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(4px * var(--ui-scale));
+}
+
+.hhr-decor-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: calc(4px * var(--ui-scale)) 2px;
+  background: #121a2d;
+  color: #fff6e5;
+  border: 2px solid #2d3e63;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.hhr-decor-card.is-selected {
+  border-color: var(--gold-highlight);
+  background: #273759;
+}
+
+.hhr-decor-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: calc(28px * var(--ui-scale));
+}
+
+.hhr-decor-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hhr-decor-card strong {
+  font-size: 0.56em;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.hhr-decor-card small {
+  font-size: 0.54em;
+  color: #f7c948;
+}
+

@@ -1,9 +1,13 @@
+import { getDecorCatalogItem, getHatCatalogItem } from "../config/CosmeticCatalog";
 import { BigNumber } from "../models/BigNumber";
 import {
+  ALL_HATS,
   ALL_SPECIES,
   createStarterAchievements,
   type AchievementData,
   type CommercialCategory,
+  type DecorId,
+  type DecorSlot,
   type FloorData,
   type HatId,
   type NeighborData,
@@ -652,37 +656,41 @@ export class GameManager {
     } else {
       const presets: Record<
         CommercialCategory,
-        { name: string; sprite: string; tiers: [string, string, string] }
+        { names: string[]; sprite: string; tiers: [string, string, string] }
       > = {
         food: {
-          name: "WHISKER CAFE",
+          names: ["WHISKER CAFE", "MATCHA BAKERY", "BERRY BISTRO", "HONEY TEA HOUSE"],
           sprite: "floor_food",
           tiers: ["Latte & Croissant", "Berry Tart", "Matcha Cake"],
         },
         service: {
-          name: "PAW LAUNDROMAT",
+          names: ["PAW LAUNDROMAT", "BUBBLE TAILOR", "CLOUD CLEANERS", "BUTTON REPAIR"],
           sprite: "floor_service",
           tiers: ["Warm Wash", "Fluff Fold", "Tailor Stitch"],
         },
         recreation: {
-          name: "KOI SPA",
+          names: ["KOI SPA", "BAMBOO SAUNA", "LOTUS YOGA", "SUNNY TERRACE"],
           sprite: "floor_recreation",
           tiers: ["Cedar Soak", "Bamboo Tea", "Lotus Towel"],
         },
         retail: {
-          name: "ACORN BOOKS",
+          names: ["ACORN BOOKS", "BUTTON BOUTIQUE", "CLOVER FLORIST", "TINY POTTERY"],
           sprite: "floor_retail",
           tiers: ["Cozy Zine", "Hardcover Tale", "Plush Bookmark"],
         },
         entertainment: {
-          name: "NEON ARCADE",
+          names: ["NEON ARCADE", "VINYL LOUNGE", "STAR CINEMA", "PLUSH BOWLING"],
           sprite: "floor_entertainment",
           tiers: ["Pinball Token", "Claw Plush", "Vinyl Jam"],
         },
       };
       const catCount = this.state.floors.filter((f) => f.type === category).length;
       const preset = presets[category];
-      name = catCount === 0 ? preset.name : `${preset.name} ${catCount + 1}`;
+      const baseName = preset.names[catCount % preset.names.length];
+      name =
+        catCount < preset.names.length
+          ? baseName
+          : `${baseName} ${Math.floor(catCount / preset.names.length) + 1}`;
       spriteKey = preset.sprite;
       const mult = 1 + builtCount * 0.12;
       stockTiers = [1, 2, 3].map((t) => ({
@@ -791,6 +799,24 @@ export class GameManager {
 
     const randSkill = () => 3 + Math.floor(Math.random() * 7);
     const existingResidentId = targetApt.residentIds[0] ?? null;
+    const roommate = existingResidentId ? this.getNeighbor(existingResidentId) : undefined;
+
+    // 80% ROOMMATES / 20% COUPLE roll when 2nd Neighbor moves in (skip roll if already coupled!)
+    let nextStatus: NeighborData["relationshipStatus"] = "single";
+    let partnerId: string | null = null;
+    let rolledCouple = false;
+
+    if (roommate) {
+      partnerId = roommate.id;
+      if (roommate.relationshipStatus === "couple") {
+        // Already coupled — never overwrite existing couple relationship
+        nextStatus = "roommates";
+        partnerId = null;
+      } else {
+        rolledCouple = Math.random() < 0.2;
+        nextStatus = rolledCouple ? "couple" : "roommates";
+      }
+    }
 
     const newNeighbor: NeighborData = {
       id: `nbr_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
@@ -802,8 +828,8 @@ export class GameManager {
       workSlotIndex: null,
       dreamJobFloorId: dreamFloorId,
       dreamJobActive: false,
-      relationshipStatus: existingResidentId ? "roommates" : "single",
-      partnerId: existingResidentId,
+      relationshipStatus: nextStatus,
+      partnerId,
       skills: {
         food: randSkill(),
         service: randSkill(),
@@ -813,16 +839,14 @@ export class GameManager {
       },
     };
 
-    if (existingResidentId) {
-      const roommate = this.getNeighbor(existingResidentId);
-      if (roommate && !roommate.partnerId) {
-        roommate.partnerId = newNeighbor.id;
-        roommate.relationshipStatus = "roommates";
-      }
+    if (roommate && roommate.relationshipStatus !== "couple") {
+      roommate.partnerId = newNeighbor.id;
+      roommate.relationshipStatus = nextStatus;
     }
 
     this.state.neighbors.push(newNeighbor);
     targetApt.residentIds.push(newNeighbor.id);
+    this.recomputeCoupleBonuses();
 
     this.addTowerTalkPost({
       id: `post_movein_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
@@ -835,9 +859,109 @@ export class GameManager {
       floorIndex: targetApt.floorIndex,
     });
 
+    if (rolledCouple && roommate) {
+      this.addTowerTalkPost({
+        id: `post_couple_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        authorName: "Mayor Cat",
+        authorSpecies: "mayor_cat",
+        textKey: "towertalk.couple",
+        params: { a: roommate.name, b: newNeighbor.name, floor: targetApt.name },
+        timestampMs: Date.now(),
+        read: false,
+        floorIndex: targetApt.floorIndex,
+      });
+    }
+
     this.checkAchievements();
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
     return newNeighbor;
+  }
+
+  /**
+   * Renames any built floor (trimmed, uppercase, max 18 chars) and saves immediately.
+   */
+  public renameFloor(floorIndex: number, rawName: string): boolean {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || floor.type === "cargo_bay" || floor.type === "lobby") return false;
+    const clean = rawName.trim().replace(/\s+/g, " ").slice(0, 18).toUpperCase();
+    if (!clean) return false;
+    floor.name = clean;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public unlockHat(hatId: HatId): boolean {
+    if (hatId === "none" || this.state.unlockedHats.includes(hatId)) return true;
+    const item = getHatCatalogItem(hatId);
+    if (!this.spendCoins(item.unlockCostCoins)) return false;
+    this.state.unlockedHats.push(hatId);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public equipHat(neighborId: string, hatId: HatId): boolean {
+    if (!ALL_HATS.includes(hatId)) return false;
+    const neighbor = this.getNeighbor(neighborId);
+    if (!neighbor) return false;
+    if (hatId !== "none" && !this.state.unlockedHats.includes(hatId)) return false;
+    neighbor.hatId = hatId;
+    for (const m of this.state.missions) {
+      if (!m.completed && m.targetType === "equip_hat") {
+        m.progress = Math.min(m.targetCount, m.progress + 1);
+        if (m.progress >= m.targetCount) m.completed = true;
+      }
+    }
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public unlockDecor(decorId: DecorId): boolean {
+    if (this.state.unlockedDecor.includes(decorId)) return true;
+    const item = getDecorCatalogItem(decorId);
+    if (!item) return false;
+    if (!this.spendCoins(item.unlockCostCoins)) return false;
+    this.state.unlockedDecor.push(decorId);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public setFloorDecor(floorIndex: number, slot: DecorSlot, decorId: DecorId | null): boolean {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || floor.type !== "residential") return false;
+    if (decorId !== null) {
+      const item = getDecorCatalogItem(decorId);
+      if (!item || item.slot !== slot) return false;
+      if (!this.state.unlockedDecor.includes(decorId)) return false;
+    }
+    floor.decor[slot] = decorId;
+    if (decorId !== null) {
+      for (const m of this.state.missions) {
+        if (!m.completed && m.targetType === "equip_decor") {
+          m.progress = Math.min(m.targetCount, m.progress + 1);
+          if (m.progress >= m.targetCount) m.completed = true;
+        }
+      }
+    }
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public getDreamJobName(neighbor: NeighborData): string {
+    const built = this.state.floors.find((f) => f.id === neighbor.dreamJobFloorId);
+    if (built) return built.name;
+    const knownPresets: Record<string, string> = {
+      floor_whisker_cafe: "WHISKER CAFE",
+      floor_paw_laundromat: "PAW LAUNDROMAT",
+      floor_koi_spa: "KOI SPA",
+      floor_acorn_books: "ACORN BOOKS",
+      floor_neon_arcade: "NEON ARCADE",
+    };
+    return knownPresets[neighbor.dreamJobFloorId] ?? "WHISKER CAFE";
   }
 }
