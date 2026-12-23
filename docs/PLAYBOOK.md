@@ -206,7 +206,7 @@ Execute ONLY Step 4 right now.
 
 Gate 4: Test thumb-scrolling, crisp bitmap text, and ADD LEVEL in the mobile preview. Commit and push to main.
 
-### Step 5: Animal Neighbors, Cosmetic Hats, 3-Slot Lobby Queue & Manual Elevator
+### Step 5: Animal Neighbors, Cosmetic Hats, Authentic TDS Lobby & Manual Elevator
 
 Mobile Attachments: `5889.png`.
 
@@ -214,12 +214,12 @@ Mobile Attachments: `5889.png`.
 Execute ONLY Step 5 right now.
 
 
-1. `src/entities/ProceduralBounce.ts` & `src/entities/NPCEntity.ts`: Squash-and-stretch walk hops (scaleX 0.90..1.10, inverse scaleY 1.10..0.90, and 3px sinusoidal hop; softened under `reducedMotion`), idle breathing, equipped hat rendering (`hats/<hatId>.png`) on top of heads, autonomous floor pacing (x = 24..156), floating popups (`heart_pink`, `+Coins`, `-1 MIN!`).
-1. `src/core/ElevatorSystem.ts`: 30x46px cab at x = 3; 3-passenger Lobby Queue spawning every 8–14s (15% VIP); normal passengers show target floor `1..maxBuiltFloor` (including under-construction floors), VIPs show gold `"VIP"` bubble (player chooses drop floor!). Boarding locks camera and shows Up/Down beveled controls (supporting touch and desktop keyboard shortcuts: `ArrowUp / ArrowDown / W / S`); driving moves at `68 * (1.2 + 0.3 * elevatorSpeedLevel)` px/s; arrival snaps cleanly within `4px`, plays `playDing()` + `haptic(15)`, awards scaling Coins tip, calls `applyElevatorTimerReduction(floorIndex, 60)` (`-1 MIN!`), auto-moves non-VIPs into open apartments, and returns cab to Floor 0 after 1.5s.
-1. Verify `npx tsc --noEmit`, zero console/404 errors, test boarding/driving, capture screenshot, and expose live preview.
+1. `src/entities/ProceduralBounce.ts` & `src/entities/NPCEntity.ts`: Gentle, cozy walk-bob (~3–4 subtle 1px hops/sec synced to walk speed, softened squash/stretch `scaleX 0.965..1.035`, `scaleY 1.035..0.965`; softened further under `reducedMotion`), calm idle breathing, correct facing (`flipX: !facingLeft` so left-facing animal sprites always walk forwards), equipped hat rendering (`hats/<hatId>.png`) anchored via per-species alpha bbox head offset, autonomous floor pacing (x = 24..156), floating popups (`heart_pink`, `+Coins`, `-1 MIN!`).
+1. `src/core/ElevatorSystem.ts` & `src/ui/VipChoiceModal.ts`: 30x46px cab at x = 3 with crisp two-panel pixel-art sliding doors (smoothly open on arrival for boarding/exit, smoothly close before moving). Authentic TDS Lobby flow at Arrivals (Floor 0 / Ground Lobby): regular arriving passengers automatically walk into the open elevator cab (no tap prompt) showing target floor `1..maxBuiltFloor` (including under-construction floors); VIPs spawn into a 5-VIP max Lobby queue (15% chance every 8–14s) and open a two-button choice modal (`Use Now` vs. `Keep in Lobby`, strictly for VIPs) with gold `"VIP"` bubble. Keep blue Up/Down controls **hidden by default** while browsing so floors stay unobstructed; reveal them only when tapping the **Elevator Alert HUD/Action-Tray button** (`elev_arrows.png`) or the **elevator cab itself** (or pressing `ArrowUp / ArrowDown / W / S`), and auto-hide them on delivery or when tapping away. While riding a VIP, include a compact **`LOBBY`** button right beneath the Up/Down panel to return the VIP to the Lobby queue anytime. Driving uses TDS-style physics (smooth acceleration up to `68 * (1.2 + 0.3 * elevatorSpeedLevel)` px/s, brief coasting deceleration on release, and gentle ease/settle to the nearest floor stop so the cab always rests flush). Arrival opens doors; **for VIPs on any floor >= 1, open a confirmation popup (`Use Here` / `Keep Riding` / `Return to Lobby`) before consuming the VIP**. Confirming delivery plays `playDing()` + `haptic(15)`, awards scaling Coins tip, calls `applyElevatorTimerReduction(floorIndex, 60)` (`-1 MIN!`), transfers the delivered sprite out of the cab doorway onto the destination floor's active entity list (visibly walking in to browse before leaving, or staying permanently if moving into an open apartment), waits 1.5s, closes doors, and smoothly returns cab to Floor 0.
+1. Verify `npx tsc --noEmit`, zero console/404 errors, test boarding/physics/doors/VIP cap/VIP drop-off confirm/return-to-lobby/delivered room sprites/tap-to-reveal controls, capture screenshots, and expose live preview.
 
 
-Gate 5: Board and drive a passenger on your phone preview, confirm bounce/tip/auto-return, then commit and push to `main`.
+Gate 5: Board and drive a passenger on your phone preview, confirm gentle bounce/facing, TDS auto-board/5-VIP Lobby, hidden-until-tapped Up/Down overlay, VIP drop-off confirm & return-to-lobby, delivered sprite walking onto destination floor, smooth accel/coast/settle, sliding doors, tip, `-1 MIN!`, and auto-return, then commit and push to `main`.
 
 ### Step 6: Residential Floors, Roommate/Couple Chemistry, Hats, Floor Renaming & 3-Slot Decor
 

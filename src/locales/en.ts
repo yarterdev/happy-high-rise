@@ -131,6 +131,24 @@ export const en = {
   "build.syn_retail": "Pairs w/ Food",
   "build.syn_entertainment": "Pairs w/ Food",
 
+  // VIP choice & elevator
+  "vip.arrived_title": "VIP Arrived!",
+  "vip.arrived_desc": "{name} is at Arrivals. ({count}/{max} in Lobby)",
+  "vip.use_now": "Use Now",
+  "vip.keep_lobby": "Keep in Lobby",
+  "vip.big_spender": "Big Spender",
+  "vip.level_mover": "Level Mover",
+  "vip.celebrity": "Celebrity",
+  "vip.lobby_full": "Lobby VIPs full (5/5)",
+  "vip.confirm_title": "Use VIP Here?",
+  "vip.confirm_desc": "Drop off {name} at F{floor} {floorName}?",
+  "vip.use_here": "Use Here",
+  "vip.keep_riding": "Keep Riding",
+  "vip.return_lobby": "Return to Lobby",
+  "vip.to_lobby_btn": "LOBBY",
+  "vip.returned_toast": "VIP returned to Lobby",
+  "elevator.busy": "Deliver current passenger first",
+
   // Status
   "status.ok": "OK",
   "status.cancel": "Cancel",

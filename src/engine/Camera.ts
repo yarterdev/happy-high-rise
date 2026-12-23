@@ -13,6 +13,7 @@ export class Camera {
   private velocityY = 0;
   private targetY: number | null = null;
   private paused = false;
+  private scrollLocked = false;
   private isDragging = false;
   private isModalOpenFn: () => boolean;
   private getReducedMotionFn: () => boolean;
@@ -38,8 +39,34 @@ export class Camera {
     }
   }
 
+  public setScrollLocked(locked: boolean): void {
+    this.scrollLocked = locked;
+    if (locked) {
+      this.velocityY = 0;
+      this.isDragging = false;
+      this.targetY = null;
+    }
+  }
+
+  public isScrollLocked(): boolean {
+    return this.scrollLocked;
+  }
+
   public isPaused(): boolean {
     return this.paused || this.isModalOpenFn();
+  }
+
+  public followWorldY(worldCenterY: number, dtSec: number): void {
+    const { minY, maxY } = this.getBounds();
+    const playCenter = (TOP_HUD_HEIGHT + (VIEWPORT_H - BOTTOM_HUD_HEIGHT)) / 2;
+    const target = Math.max(minY, Math.min(maxY, worldCenterY - playCenter));
+    if (this.getReducedMotionFn()) {
+      this.y = target;
+    } else {
+      const k = 1 - Math.exp(-12 * Math.min(0.05, Math.max(0, dtSec)));
+      this.y += (target - this.y) * k;
+    }
+    this.velocityY = 0;
   }
 
   public getY(): number {
@@ -99,7 +126,7 @@ export class Camera {
   }
 
   public beginDrag(): void {
-    if (this.isPaused()) return;
+    if (this.isPaused() || this.scrollLocked) return;
     this.isDragging = true;
     this.velocityY = 0;
     this.targetY = null;
@@ -109,7 +136,7 @@ export class Camera {
    * Scroll vertically by logical pointer deltaY (finger dragging DOWN moves view UP -> subtract dy).
    */
   public dragBy(deltaScreenY: number, dtSec: number): void {
-    if (this.isPaused()) return;
+    if (this.isPaused() || this.scrollLocked) return;
     const { minY, maxY } = this.getBounds();
     this.targetY = null;
     this.y = Math.max(minY, Math.min(maxY, this.y - deltaScreenY));
@@ -150,7 +177,7 @@ export class Camera {
   }
 
   public scrollByWheel(deltaYLogical: number): void {
-    if (this.isPaused()) return;
+    if (this.isPaused() || this.scrollLocked) return;
     const { minY, maxY } = this.getBounds();
     this.targetY = null;
     this.velocityY = 0;
@@ -158,7 +185,7 @@ export class Camera {
   }
 
   public update(dtSec: number): void {
-    if (this.isPaused()) {
+    if (this.isPaused() || this.scrollLocked) {
       this.velocityY = 0;
       return;
     }

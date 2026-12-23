@@ -35,7 +35,9 @@ export class InputManager {
   private readonly stage: CanvasStage;
   private readonly camera: Camera;
   private readonly handlers = new Map<HitLayer, Set<TapHandler>>();
-  private interceptor: PointerInterceptor | null = null;
+  private minigameInterceptor: PointerInterceptor | null = null;
+  private elevatorInterceptor: PointerInterceptor | null = null;
+  private activeInterceptor: PointerInterceptor | null = null;
 
   private activePointerId: number | null = null;
   private startPoint: LogicalPoint = { x: 0, y: 0 };
@@ -83,10 +85,17 @@ export class InputManager {
   }
 
   /**
-   * Sets an active pointer stream interceptor (used by drag minigames in Step 8).
+   * Sets an active pointer stream interceptor (defaults to highest-priority "minigame").
    */
-  public setPointerInterceptor(interceptor: PointerInterceptor | null): void {
-    this.interceptor = interceptor;
+  public setPointerInterceptor(
+    interceptor: PointerInterceptor | null,
+    layer: "minigame" | "elevator" = "minigame",
+  ): void {
+    if (layer === "elevator") {
+      this.elevatorInterceptor = interceptor;
+    } else {
+      this.minigameInterceptor = interceptor;
+    }
   }
 
   public isCurrentlyDragging(): boolean {
@@ -104,6 +113,7 @@ export class InputManager {
     this.lastTimeMs = performance.now();
     this.isDragging = false;
     this.intercepted = false;
+    this.activeInterceptor = null;
 
     try {
       this.stage.canvas.setPointerCapture(e.pointerId);
@@ -111,15 +121,22 @@ export class InputManager {
       // Ignore synthetic events without active pointer
     }
 
-    if (this.interceptor?.onDown?.(pt, e.pointerId)) {
+    if (this.minigameInterceptor?.onDown?.(pt, e.pointerId)) {
       this.intercepted = true;
+      this.activeInterceptor = this.minigameInterceptor;
+    } else if (this.elevatorInterceptor?.onDown?.(pt, e.pointerId)) {
+      this.intercepted = true;
+      this.activeInterceptor = this.elevatorInterceptor;
     }
   }
 
   private handlePointerMove(e: PointerEvent): void {
     if (this.activePointerId !== e.pointerId) return;
     if (this.camera.isPaused()) {
+      const active = this.activeInterceptor;
+      const pt = this.stage.screenToLogical(e.clientX, e.clientY);
       this.releasePointer(e.pointerId);
+      active?.onUp?.(pt, e.pointerId);
       return;
     }
 
@@ -128,7 +145,7 @@ export class InputManager {
     const dtSec = Math.max(0.001, (now - this.lastTimeMs) / 1000);
 
     if (this.intercepted) {
-      this.interceptor?.onMove?.(pt, e.pointerId);
+      this.activeInterceptor?.onMove?.(pt, e.pointerId);
       this.lastPoint = pt;
       this.lastTimeMs = now;
       return;
@@ -158,12 +175,13 @@ export class InputManager {
     const pt = this.stage.screenToLogical(e.clientX, e.clientY);
     const wasDragging = this.isDragging;
     const wasIntercepted = this.intercepted;
+    const active = this.activeInterceptor;
     const dist = Math.hypot(pt.x - this.startPoint.x, pt.y - this.startPoint.y);
 
     this.releasePointer(e.pointerId);
 
     if (wasIntercepted) {
-      this.interceptor?.onUp?.(pt, e.pointerId);
+      active?.onUp?.(pt, e.pointerId);
       return;
     }
 

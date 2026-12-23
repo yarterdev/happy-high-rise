@@ -68,7 +68,8 @@ export class FloorRenderer {
       const badgeW = label.length >= 2 ? 16 : 12;
       const badgeH = 10;
       const bx = Math.round((SHAFT_WIDTH - badgeW) / 2);
-      const by = Math.round(sy + HEADER_HEIGHT + 4);
+      // Align with the 12px floor header band so the parked cab dome never covers the floor number
+      const by = Math.round(sy + 2);
       ctx.fillStyle = PALETTE.inkOutline;
       ctx.fillRect(bx, by, badgeW, badgeH);
       ctx.fillStyle = "#2b3248";

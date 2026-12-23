@@ -1,11 +1,14 @@
 import { BigNumber } from "../models/BigNumber";
 import {
+  ALL_SPECIES,
   createStarterAchievements,
   type AchievementData,
   type CommercialCategory,
   type FloorData,
+  type HatId,
   type NeighborData,
   type SaveState,
+  type SpeciesId,
   type TowerTalkPost,
   type UserSettings,
 } from "../models/GameTypes";
@@ -720,5 +723,121 @@ export class GameManager {
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
     return newFloor;
+  }
+
+  /**
+   * Records a completed elevator delivery, awards scaling Coin tip,
+   * advances matching deliver_passenger missions, and checks achievements.
+   */
+  public recordElevatorDelivery(isVip: boolean, tipCoins: number): void {
+    this.state.elevatorDeliveries += 1;
+    if (isVip) {
+      this.state.vipsDelivered += 1;
+    }
+
+    for (const m of this.state.missions) {
+      if (!m.completed && m.targetType === "deliver_passenger") {
+        m.progress = Math.min(m.targetCount, m.progress + 1);
+        if (m.progress >= m.targetCount) {
+          m.completed = true;
+        }
+      }
+    }
+
+    this.addCoins(tipCoins);
+    this.checkAchievements();
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+  }
+
+  /**
+   * Moves a non-VIP passenger into the preferred or first open built apartment
+   * (capacity 2 Neighbors per residential floor). Returns the new Neighbor or null if full.
+   * Note: Step 6 extends this with the 80/20 Roommates/Couple roll.
+   */
+  public moveInNewNeighbor(
+    species: SpeciesId,
+    hatId: HatId,
+    preferredFloorIndex?: number,
+  ): NeighborData | null {
+    const openApts = this.state.floors.filter(
+      (f) =>
+        f.type === "residential" &&
+        f.constructionRemainingSec <= 0 &&
+        f.residentIds.length < 2,
+    );
+    if (openApts.length === 0) return null;
+
+    const targetApt =
+      openApts.find((f) => f.floorIndex === preferredFloorIndex) ?? openApts[0];
+
+    const names = [
+      "Mochi", "Peanut", "Clover", "Maple", "Yuzu", "Pebble",
+      "Matcha", "Waffle", "Pippin", "Taro", "Cinnamon", "Nutmeg",
+      "Sprout", "Boba", "Pudding", "Hazel", "Acorn", "Daisy",
+    ];
+    const usedNames = new Set(this.state.neighbors.map((n) => n.name));
+    const availableName =
+      names.find((nm) => !usedNames.has(nm)) ??
+      `${names[Math.floor(Math.random() * names.length)]} ${this.state.neighbors.length + 1}`;
+
+    const commercialFloors = this.state.floors.filter(
+      (f) => f.type !== "cargo_bay" && f.type !== "lobby" && f.type !== "residential",
+    );
+    const dreamFloorId =
+      commercialFloors.length > 0
+        ? commercialFloors[Math.floor(Math.random() * commercialFloors.length)].id
+        : "floor_whisker_cafe";
+
+    const randSkill = () => 3 + Math.floor(Math.random() * 7);
+    const existingResidentId = targetApt.residentIds[0] ?? null;
+
+    const newNeighbor: NeighborData = {
+      id: `nbr_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+      name: availableName,
+      species: ALL_SPECIES.includes(species) ? species : "cat_orange",
+      hatId,
+      homeFloorIndex: targetApt.floorIndex,
+      workFloorIndex: null,
+      workSlotIndex: null,
+      dreamJobFloorId: dreamFloorId,
+      dreamJobActive: false,
+      relationshipStatus: existingResidentId ? "roommates" : "single",
+      partnerId: existingResidentId,
+      skills: {
+        food: randSkill(),
+        service: randSkill(),
+        recreation: randSkill(),
+        retail: randSkill(),
+        entertainment: randSkill(),
+      },
+    };
+
+    if (existingResidentId) {
+      const roommate = this.getNeighbor(existingResidentId);
+      if (roommate && !roommate.partnerId) {
+        roommate.partnerId = newNeighbor.id;
+        roommate.relationshipStatus = "roommates";
+      }
+    }
+
+    this.state.neighbors.push(newNeighbor);
+    targetApt.residentIds.push(newNeighbor.id);
+
+    this.addTowerTalkPost({
+      id: `post_movein_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      authorName: "Mayor Cat",
+      authorSpecies: "mayor_cat",
+      textKey: "towertalk.new_neighbor",
+      params: { name: newNeighbor.name, floor: targetApt.name },
+      timestampMs: Date.now(),
+      read: false,
+      floorIndex: targetApt.floorIndex,
+    });
+
+    this.checkAchievements();
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return newNeighbor;
   }
 }

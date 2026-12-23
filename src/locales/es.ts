@@ -133,6 +133,24 @@ export const es: Record<LocaleKey, string> = {
   "build.syn_retail": "Sinergia: Comida",
   "build.syn_entertainment": "Sinergia: Comida",
 
+  // VIP y ascensor
+  "vip.arrived_title": "¡Llegó un VIP!",
+  "vip.arrived_desc": "{name} espera en Llegadas. ({count}/{max} en vestíbulo)",
+  "vip.use_now": "Usar ahora",
+  "vip.keep_lobby": "Dejar aquí",
+  "vip.big_spender": "Gran Gastador",
+  "vip.level_mover": "Constructor VIP",
+  "vip.celebrity": "Celebridad",
+  "vip.lobby_full": "Vestíbulo VIP lleno (5/5)",
+  "vip.confirm_title": "¿Usar VIP aquí?",
+  "vip.confirm_desc": "¿Dejar a {name} en P{floor} {floorName}?",
+  "vip.use_here": "Usar aquí",
+  "vip.keep_riding": "Seguir subiendo",
+  "vip.return_lobby": "Volver al vestíbulo",
+  "vip.to_lobby_btn": "LOBBY",
+  "vip.returned_toast": "VIP volvió a Llegadas",
+  "elevator.busy": "Entrega al pasajero actual",
+
   // Estado
   "status.ok": "OK",
   "status.cancel": "Cancelar",

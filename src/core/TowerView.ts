@@ -1,6 +1,7 @@
 import {
   APP_VERSION,
   BOTTOM_HUD_HEIGHT,
+  FLOOR_WIDTH,
   PALETTE,
   SHAFT_WIDTH,
   TOP_HUD_HEIGHT,
@@ -11,6 +12,12 @@ import type { AssetLoader } from "../engine/AssetLoader";
 import { ADD_LEVEL_HEADROOM, Camera } from "../engine/Camera";
 import type { LogicalPoint } from "../engine/CanvasStage";
 import type { InputManager } from "../engine/InputManager";
+import {
+  NPCEntity,
+  renderFloatingPopups,
+  updateFloatingPopups,
+  type FloatingPopup,
+} from "../entities/NPCEntity";
 import { FloorRenderer } from "../floors/FloorRenderer";
 import { BigNumber } from "../models/BigNumber";
 import { AudioManager } from "../systems/AudioManager";
@@ -18,6 +25,8 @@ import { GameManager } from "../systems/GameManager";
 import { t } from "../systems/I18n";
 import { openAddLevelModal } from "../ui/AddLevelModal";
 import type { ModalManager } from "../ui/ModalManager";
+import { openVipChoiceModal, openVipDropConfirmModal } from "../ui/VipChoiceModal";
+import { ElevatorSystem, MAX_VIP_QUEUE_SIZE } from "./ElevatorSystem";
 
 interface Rect {
   x: number;
@@ -30,9 +39,17 @@ function pointInRect(pt: LogicalPoint, r: Rect): boolean {
   return pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h;
 }
 
+interface FloorVisitor {
+  entity: NPCEntity;
+  floorIndex: number;
+  phase: "browsing" | "leaving";
+  browseRemainingSec: number;
+}
+
 /**
  * Coordinates rendering and hit-testing for the vertical tower cross-section,
- * left 36px shaft, floating gold ADD LEVEL button, and lightweight Step 4 HUD shell.
+ * left 36px shaft, pacing animal Neighbors, delivered floor visitors, manual
+ * ElevatorSystem, floating gold ADD LEVEL button, popups, and lightweight HUD shell.
  */
 export class TowerView {
   private readonly assets: AssetLoader;
@@ -40,6 +57,10 @@ export class TowerView {
   private readonly input: InputManager;
   private readonly modalManager: ModalManager;
   private readonly floorRenderer: FloorRenderer;
+  private readonly elevatorSystem: ElevatorSystem;
+  private readonly npcEntities = new Map<string, NPCEntity>();
+  private readonly floorVisitors: FloorVisitor[] = [];
+  private readonly popups: FloatingPopup[] = [];
   private readonly cleanups: Array<() => void> = [];
 
   private flashFloorIndex: number | null = null;
@@ -61,6 +82,65 @@ export class TowerView {
     this.input = input;
     this.modalManager = modalManager;
     this.floorRenderer = new FloorRenderer(assets);
+
+    this.elevatorSystem = new ElevatorSystem({
+      assets,
+      camera,
+      input,
+      spawnPopup: (popup) => this.spawnPopup(popup),
+      isModalOpen: () => this.modalManager.isOpen(),
+      onToast: (msg) => this.showToast(msg),
+      onVipArrived: (vip) => {
+        if (!vip.vipType) return;
+        openVipChoiceModal({
+          modalManager: this.modalManager,
+          vipType: vip.vipType,
+          vipCountInLobby: this.elevatorSystem.getVipQueue().length,
+          maxVipLobby: MAX_VIP_QUEUE_SIZE,
+          onUseNow: () => this.elevatorSystem.resolvePendingVip("use_now"),
+          onKeepInLobby: () => this.elevatorSystem.resolvePendingVip("keep"),
+        });
+      },
+      onVipDropConfirm: ({ vip, floorIndex, floorName }) => {
+        if (!vip.vipType) return;
+        openVipDropConfirmModal({
+          modalManager: this.modalManager,
+          vipType: vip.vipType,
+          floorIndex,
+          floorName,
+          vipCountInLobby: this.elevatorSystem.getVipQueue().length,
+          maxVipLobby: MAX_VIP_QUEUE_SIZE,
+          onUseHere: () => this.elevatorSystem.resolveVipDropConfirm("use"),
+          onKeepRiding: () => this.elevatorSystem.resolveVipDropConfirm("keep_riding"),
+          onReturnToLobby: () => this.elevatorSystem.resolveVipDropConfirm("return_lobby"),
+        });
+      },
+      onPassengerDelivered: ({ entity, floorIndex, movedInNeighbor }) => {
+        if (movedInNeighbor && movedInNeighbor.homeFloorIndex === floorIndex) {
+          // Permanent apartment resident walks directly out of the cab doorway and stays!
+          this.syncNpcEntities();
+          const residentNpc = this.npcEntities.get(movedInNeighbor.id);
+          if (residentNpc) {
+            residentNpc.startWalkingFromDoorway(-6, 48 + Math.random() * 96);
+          }
+          return;
+        }
+        // Visiting passenger or VIP walks onto the destination floor to browse before leaving
+        entity.floorIndex = floorIndex;
+        entity.startWalkingFromDoorway(-6, 44 + Math.random() * 100);
+        this.floorVisitors.push({
+          entity,
+          floorIndex,
+          phase: "browsing",
+          browseRemainingSec: 8 + Math.random() * 5,
+        });
+      },
+    });
+
+    this.syncNpcEntities();
+    this.cleanups.push(
+      GameManager.getInstance().on("stateChanged", () => this.syncNpcEntities()),
+    );
 
     // Z-order layer: Floating World Buttons (above Floor Interiors)
     this.cleanups.push(
@@ -95,6 +175,67 @@ export class TowerView {
     );
   }
 
+  public getElevatorSystem(): ElevatorSystem {
+    return this.elevatorSystem;
+  }
+
+  public getNpcEntities(): ReadonlyMap<string, NPCEntity> {
+    return this.npcEntities;
+  }
+
+  public getFloorVisitors(): ReadonlyArray<{ id: string; floorIndex: number; localX: number; phase: string }> {
+    return this.floorVisitors.map((v) => ({
+      id: v.entity.id,
+      floorIndex: v.floorIndex,
+      localX: Math.round(v.entity.localX),
+      phase: v.phase,
+    }));
+  }
+
+  public spawnPopup(popup: Omit<FloatingPopup, "ageSec">): void {
+    this.popups.push({ ...popup, ageSec: 0 });
+  }
+
+  private syncNpcEntities(): void {
+    const gm = GameManager.getInstance();
+    const neighbors = gm.getState().neighbors;
+    const liveIds = new Set<string>();
+
+    for (const neighbor of neighbors) {
+      liveIds.add(neighbor.id);
+
+      // Assigned workers pace inside their built workplace; unemployed Neighbors pace at home
+      let displayFloor = neighbor.homeFloorIndex;
+      if (neighbor.workFloorIndex !== null) {
+        const workFloor = gm.getFloor(neighbor.workFloorIndex);
+        if (workFloor && workFloor.constructionRemainingSec <= 0) {
+          displayFloor = neighbor.workFloorIndex;
+        }
+      }
+
+      const existing = this.npcEntities.get(neighbor.id);
+      if (existing) {
+        existing.syncAppearance(neighbor.species, neighbor.hatId, displayFloor);
+      } else {
+        this.npcEntities.set(
+          neighbor.id,
+          new NPCEntity({
+            id: neighbor.id,
+            speciesKey: neighbor.species,
+            hatId: neighbor.hatId,
+            floorIndex: displayFloor,
+          }),
+        );
+      }
+    }
+
+    for (const id of this.npcEntities.keys()) {
+      if (!liveIds.has(id)) {
+        this.npcEntities.delete(id);
+      }
+    }
+  }
+
   public openBuildModal(): void {
     openAddLevelModal({
       modalManager: this.modalManager,
@@ -125,11 +266,43 @@ export class TowerView {
         this.toastText = null;
       }
     }
+
+    for (const npc of this.npcEntities.values()) {
+      npc.updatePacing(dtSec);
+    }
+
+    // Update delivered floor visitors browsing before returning to the elevator doorway
+    for (let i = this.floorVisitors.length - 1; i >= 0; i--) {
+      const visitor = this.floorVisitors[i];
+      if (visitor.phase === "browsing") {
+        visitor.entity.updatePacing(dtSec);
+        visitor.browseRemainingSec -= dtSec;
+        if (visitor.browseRemainingSec <= 0) {
+          visitor.phase = "leaving";
+          visitor.entity.setWalkTarget(-12);
+        }
+      } else {
+        const leaveSpeed = 16;
+        visitor.entity.localX -= leaveSpeed * dtSec;
+        visitor.entity.facingLeft = true;
+        visitor.entity.advanceBounce(dtSec, true, leaveSpeed);
+        if (visitor.entity.localX <= -10) {
+          this.floorVisitors.splice(i, 1);
+        }
+      }
+    }
+
+    updateFloatingPopups(this.popups, dtSec);
+
+    if (!this.camera.isPaused()) {
+      this.elevatorSystem.update(dtSec);
+    }
   }
 
   public render(ctx: CanvasRenderingContext2D): void {
     const gm = GameManager.getInstance();
     const state = gm.getState();
+    const reducedMotion = state.settings.reducedMotion;
     const minFloor = gm.getMinFloorIndex();
     const maxFloor = gm.getMaxFloorIndex();
 
@@ -181,18 +354,65 @@ export class TowerView {
 
     // 4. Render all visible floors (zero gap at x = 36, culled outside [-68, 384+68])
     const sortedFloors = [...state.floors].sort((a, b) => a.floorIndex - b.floorIndex);
+    const builtVisibleFloors = new Map<number, number>();
+    const allVisibleFloors = new Map<number, number>();
     for (const floor of sortedFloors) {
       const sy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(floor.floorIndex));
       this.floorRenderer.renderFloor(ctx, floor, sy, this.flashFloorIndex === floor.floorIndex);
+      if (this.floorRenderer.isVisible(sy)) {
+        allVisibleFloors.set(floor.floorIndex, sy);
+        if (floor.constructionRemainingSec <= 0) {
+          builtVisibleFloors.set(floor.floorIndex, sy);
+        }
+      }
     }
 
-    // 5. Floating Gold ADD LEVEL Button (pinned at top-center like 5888/5889.png)
+    // 5. Render pacing animal Neighbors & delivered visitors strictly clipped to room interiors (never in shaft)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(SHAFT_WIDTH, 0, FLOOR_WIDTH, VIEWPORT_H);
+    ctx.clip();
+
+    for (const npc of this.npcEntities.values()) {
+      const floorSy = builtVisibleFloors.get(npc.floorIndex);
+      if (floorSy === undefined) continue;
+      npc.renderOnFloor(ctx, this.assets, floorSy, reducedMotion);
+    }
+
+    // 5b. Render delivered visitors/VIPs visibly walking & browsing on destination floors
+    for (const visitor of this.floorVisitors) {
+      const floorSy = allVisibleFloors.get(visitor.floorIndex);
+      if (floorSy === undefined) continue;
+      visitor.entity.renderOnFloor(ctx, this.assets, floorSy, reducedMotion);
+    }
+
+    ctx.restore();
+
+    // 6. Render waiting Lobby VIPs, 30x46px cab + sliding doors, and riding passenger
+    this.elevatorSystem.renderWorld(ctx, reducedMotion);
+
+    // 7. Floating Gold ADD LEVEL Button (pinned at top-center like 5888/5889.png)
     this.renderAddLevelButton(ctx, gm.getBuiltFloorCount());
 
-    // 6. Lightweight Step 4 HUD shell bars (Top 20px / Bottom 24px — full Action Tray in Step 9A)
+    // 8. Beveled Up/Down elevator controls (hidden until cab or alert button tapped)
+    this.elevatorSystem.renderControls(ctx);
+
+    // 9. Compact Elevator Alert Action-Tray button (above bottom HUD bar when passenger aboard)
+    this.elevatorSystem.renderAlertButton(ctx);
+
+    // 10. Floating world/screen popups (heart_pink, +Coins, -1 MIN!)
+    renderFloatingPopups(
+      ctx,
+      this.assets,
+      this.popups,
+      (worldY) => this.camera.worldToScreenY(worldY),
+      reducedMotion,
+    );
+
+    // 11. Lightweight HUD shell bars (Top 20px / Bottom 24px — full Action Tray in Step 9A)
     this.renderHudShell(ctx);
 
-    // 7. Subtle transient tap feedback toast
+    // 11. Subtle transient tap feedback toast
     if (this.toastText && this.toastTimerSec > 0) {
       const tw = Math.min(180, this.assets.measurePixelText(this.toastText) + 14);
       const th = 16;
@@ -285,6 +505,10 @@ export class TowerView {
   }
 
   public destroy(): void {
+    this.elevatorSystem.destroy();
+    this.npcEntities.clear();
+    this.floorVisitors.length = 0;
+    this.popups.length = 0;
     for (const off of this.cleanups) off();
     this.cleanups.length = 0;
   }

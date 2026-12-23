@@ -50,6 +50,7 @@ declare global {
       modalManager: ModalManager;
       gameManager: GameManager;
       towerView: TowerView;
+      elevatorSystem: ReturnType<TowerView["getElevatorSystem"]>;
     };
   }
 }
@@ -61,6 +62,7 @@ window.__HHR__ = {
   modalManager,
   gameManager: gm,
   towerView,
+  elevatorSystem: towerView.getElevatorSystem(),
 };
 
 function drawLoadingScreen(progress: number, loaded: number, total: number): void {
