@@ -185,6 +185,61 @@ SPRITE_PIXEL_FIXES: dict[str, list[tuple[int, int, str]]] = {
     ],
 }
 
+# Reproducible enclosed interior white/matte hole cutouts (e.g. cup/teapot handles)
+HANDLE_HOLE_SEEDS: dict[str, list[tuple[int, int]]] = {
+    "coffee_cup": [(38, 35)],
+    "teapot": [(37, 16)],
+}
+
+
+def punch_enclosed_holes(arr: np.ndarray, seeds: list[tuple[int, int]]) -> np.ndarray:
+    """BFS flood-fill enclosed low-saturation white/cream/gray matte pixels to alpha=0."""
+    h, w, _ = arr.shape
+    out = arr.copy()
+    visited = np.zeros((h, w), dtype=bool)
+    punched = np.zeros((h, w), dtype=bool)
+    q: deque[tuple[int, int]] = deque()
+
+    def is_matte(y: int, x: int) -> bool:
+        if out[y, x, 3] < 128:
+            return False
+        r, g, b = int(out[y, x, 0]), int(out[y, x, 1]), int(out[y, x, 2])
+        spread = max(r, g, b) - min(r, g, b)
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        return spread <= 32 and lum >= 150
+
+    for sx, sy in seeds:
+        if 0 <= sy < h and 0 <= sx < w and is_matte(sy, sx):
+            visited[sy, sx] = True
+            q.append((sy, sx))
+
+    while q:
+        cy, cx = q.popleft()
+        out[cy, cx] = (0, 0, 0, 0)
+        punched[cy, cx] = True
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            ny, nx = cy + dy, cx + dx
+            if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and is_matte(ny, nx):
+                visited[ny, nx] = True
+                q.append((ny, nx))
+
+    # Crisp 1px #1a1624 inner rim on any remaining gray matte fringe bordering the punched hole
+    if np.any(punched):
+        for y in range(h):
+            for x in range(w):
+                if out[y, x, 3] < 128:
+                    continue
+                touches_hole = any(
+                    0 <= y + dy < h and 0 <= x + dx < w and punched[y + dy, x + dx]
+                    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                )
+                if touches_hole:
+                    r, g, b = int(out[y, x, 0]), int(out[y, x, 1]), int(out[y, x, 2])
+                    spread = max(r, g, b) - min(r, g, b)
+                    if spread <= 24:
+                        out[y, x] = INK_RGBA
+    return out
+
 
 def detect_corner_bg_colors(arr: np.ndarray) -> list[np.ndarray]:
     """Sample small patches near all 4 corners to capture solid or checkerboard AI backgrounds."""
@@ -442,10 +497,33 @@ def process_smart_subject(
             if 0 <= fy < target_h and 0 <= fx < target_w:
                 c_arr[fy, fx, :] = (*hex_to_rgb(fhex), 255)
 
+    # Step 10: punch enclosed interior white/matte holes (e.g. mug & teapot handles)
+    hole_seeds = HANDLE_HOLE_SEEDS.get(src_path.stem)
+    if hole_seeds:
+        c_arr = punch_enclosed_holes(c_arr, hole_seeds)
+
     result = Image.fromarray(c_arr, mode="RGBA")
     dst_path.parent.mkdir(parents=True, exist_ok=True)
     result.save(dst_path, format="PNG")
     return result
+
+
+def strip_navy_letterbox(img: Image.Image) -> Image.Image:
+    """Remove top/bottom flat #141b2d dark navy framing bands from 16:9 room renders."""
+    arr = np.array(img.convert("RGB"), dtype=np.int32)
+    navy = np.array([0x14, 0x1B, 0x2D], dtype=np.int32)
+    diff = np.sqrt(np.sum((arr - navy) ** 2, axis=2))
+    active = np.where(np.mean(diff > 25, axis=1) > 0.5)[0]
+    if len(active) < 50:
+        return img
+    y0, y1 = int(active[0]), int(active[-1])
+    h, w, _ = arr.shape
+    # Only strip if clear letterbox bands exist
+    if (y1 - y0 + 1) < h * 0.8:
+        pad_y = 4
+        pad_x = 12
+        return img.crop((pad_x, y0 + pad_y, w - pad_x, max(y0 + pad_y + 1, y1 - pad_y + 1)))
+    return img
 
 
 def process_room_background(
@@ -454,30 +532,36 @@ def process_room_background(
     target_w: int = 180,
     target_h: int = 54,
     window_cutouts: list[tuple[int, int, int, int]] | None = None,
+    auto_cyan_windows: bool = False,
 ) -> Image.Image:
     """
     Room Background Pipeline (180x54px):
-      - Center-crop opaque room to 10:3
-      - BOX downscale to 180x54px
+      - Strip #141b2d letterbox bands if present (preserving full far-left elevator doorway)
+      - BOX downscale to exact 180x54px
       - Quantize to shared 48-color palette (dither=NONE)
       - Stamp 2px dark wood/#1a1624 floorboard trim at y = 52..53
-      - Optional window_cutout rects punching alpha = 0 glass inside 1px wood frame
+      - Punch transparent glass alpha = 0 for apartment windows (auto cyan-sky or explicit rects)
     """
     img = Image.open(src_path).convert("RGBA")
+    img = strip_navy_letterbox(img)
     w, h = img.size
-    target_ratio = target_w / target_h  # 10/3
-    cur_ratio = w / h
 
-    if cur_ratio > target_ratio:
-        crop_w = round(h * target_ratio)
-        left = (w - crop_w) // 2
-        img = img.crop((left, 0, left + crop_w, h))
-    elif cur_ratio < target_ratio:
-        crop_h = round(w / target_ratio)
-        top = (h - crop_h) // 2
-        img = img.crop((0, top, w, top + crop_h))
+    # If the image doesn't have letterbox bands (e.g. a plain 16:9 room), center-crop to 10:3
+    orig_h = Image.open(src_path).size[1]
+    if h == orig_h:
+        target_ratio = target_w / target_h  # 10/3
+        cur_ratio = w / h
+        if cur_ratio > target_ratio:
+            crop_w = round(h * target_ratio)
+            left = (w - crop_w) // 2
+            img = img.crop((left, 0, left + crop_w, h))
+        elif cur_ratio < target_ratio:
+            crop_h = round(w / target_ratio)
+            top = (h - crop_h) // 2
+            img = img.crop((0, top, w, top + crop_h))
 
     resized = img.resize((target_w, target_h), resample=Image.Resampling.BOX)
+    raw_rgb = np.array(resized, dtype=np.int32)[:, :, :3]
     arr = np.array(resized, dtype=np.uint8)
     arr[:, :, 3] = 255
     arr = quantize_to_cozy_palette(arr)
@@ -486,8 +570,23 @@ def process_room_background(
     arr[target_h - 2, :, :] = WOOD_TRIM_LIGHT
     arr[target_h - 1, :, :] = INK_RGBA
 
-    # Optional apartment window cutouts (1px wood frame + transparent glass interior)
-    if window_cutouts:
+    # Apartment window glass cutout (alpha = 0 inside wooden frame)
+    if auto_cyan_windows:
+        # Detect bright cyan/sky window glass pixels strictly within the wall region
+        sky = (
+            (raw_rgb[:, :, 2] - raw_rgb[:, :, 0] > 30)
+            & (raw_rgb[:, :, 2] > 150)
+            & (raw_rgb[:, :, 1] > 140)
+        )
+        sky[:8, :] = False
+        sky[target_h - 14 :, :] = False
+        sky[:, :26] = False
+        sky[:, target_w - 14 :] = False
+        arr[sky, 3] = 0
+        arr[sky, :3] = 0
+        # Ensure clean 1px wood frame directly touching transparent glass?
+        # Keep existing wood window frames and curtains intact around the transparent panes!
+    elif window_cutouts:
         for wx, wy, ww, wh in window_cutouts:
             x0 = max(0, wx)
             y0 = max(0, wy)
@@ -647,6 +746,39 @@ def process_portrait() -> tuple[int, int] | None:
     return img.size
 
 
+PROP_SPECS: list[tuple[str, str, int, int, bool]] = [
+    # (subdir, stem, target_w, target_h, align_bottom)
+    ("elevator", "elevator_cab", 30, 46, False),
+    ("decor", "poster_retro", 20, 18, False),
+    ("decor", "wall_clock", 20, 18, False),
+    ("decor", "hanging_vines", 20, 18, False),
+    ("decor", "double_bed", 36, 24, True),
+    ("decor", "tatami_futon", 36, 24, True),
+    ("decor", "woven_rug", 36, 24, True),
+    ("decor", "floor_lamp", 16, 26, True),
+    ("decor", "monstera_plant", 16, 26, True),
+    ("decor", "record_player", 16, 26, True),
+    ("minigames", "coffee_cup", 48, 56, True),
+    ("minigames", "teapot", 44, 32, False),
+    ("minigames", "dirt_smudge", 24, 24, False),
+    ("minigames", "crate_red", 24, 24, True),
+    ("minigames", "crate_blue", 24, 24, True),
+    ("minigames", "crate_gold", 24, 24, True),
+]
+
+FLOOR_NAMES_2B = [
+    "floor_food",
+    "floor_cargo_bay",
+    "floor_lobby",
+    "floor_apt_wood",
+    "floor_apt_pastel",
+    "floor_retail",
+    "floor_recreation",
+    "floor_service",
+    "floor_entertainment",
+]
+
+
 def process_floors() -> None:
     floors_raw = RAW_DIR / "floors"
     if not floors_raw.exists():
@@ -654,16 +786,264 @@ def process_floors() -> None:
     for src in sorted(floors_raw.glob("*.png")):
         stem = src.stem
         dst = OUT_DIR / "floors" / src.name
-        cutouts = FLOOR_WINDOW_CUTOUTS.get(stem)
-        img = process_room_background(src, dst, 180, 54, window_cutouts=cutouts)
-        print(f"[OK] {src.name} -> {img.size[0]}x{img.size[1]}px ({dst.relative_to(REPO_ROOT)})")
+        is_apt = stem in ("floor_apt_wood", "floor_apt_pastel")
+        cutouts = None if is_apt else FLOOR_WINDOW_CUTOUTS.get(stem)
+        img = process_room_background(
+            src,
+            dst,
+            180,
+            54,
+            window_cutouts=cutouts,
+            auto_cyan_windows=is_apt,
+        )
+        trans_px = int(np.sum(np.array(img)[:, :, 3] == 0))
+        extra = f" (transparent window px: {trans_px})" if is_apt else ""
+        print(f"[OK] {src.name} -> {img.size[0]}x{img.size[1]}px{extra} ({dst.relative_to(REPO_ROOT)})")
+
+
+def process_props() -> None:
+    for subdir, stem, tw, th, align_bottom in PROP_SPECS:
+        src = RAW_DIR / subdir / f"{stem}.png"
+        if not src.exists():
+            print(f"[SKIP] Missing raw prop: {src}")
+            continue
+        dst = OUT_DIR / subdir / f"{stem}.png"
+        img = process_smart_subject(
+            src,
+            dst,
+            tw,
+            th,
+            align_bottom_inside_outline=align_bottom,
+            add_outline=True,
+            tolerance=32.0,
+        )
+        print(f"[OK] {subdir}/{stem}.png -> {img.size[0]}x{img.size[1]}px")
+
+
+def _draw_checkerboard(sheet: Image.Image, x: int, y: int, w: int, h: int, chk: int = 6) -> None:
+    d = ImageDraw.Draw(sheet)
+    c1 = (*hex_to_rgb("#efe5d1"), 255)
+    c2 = (*hex_to_rgb("#c8bdb2"), 255)
+    for gy in range(0, h, chk):
+        for gx in range(0, w, chk):
+            c = c1 if ((gx // chk + gy // chk) % 2 == 0) else c2
+            d.rectangle([x + gx, y + gy, x + min(w, gx + chk) - 1, y + min(h, gy + chk) - 1], fill=c)
+
+
+def _draw_bitmap_sample(sheet: Image.Image, draw: ImageDraw.ImageDraw, x: int, y: int, text: str, tint: tuple[int, int, int]) -> None:
+    import json
+    atlas_p = REPO_ROOT / "public" / "assets" / "fonts" / "pixel_font_atlas.png"
+    meta_p = REPO_ROOT / "public" / "assets" / "fonts" / "pixel_font_metrics.json"
+    if not (atlas_p.exists() and meta_p.exists()):
+        return
+    atlas = Image.open(atlas_p).convert("RGBA")
+    meta = json.loads(meta_p.read_text(encoding="utf-8"))
+    glyphs = meta["glyphs"]
+    cx = x
+    scale = 2
+    for ch in text:
+        g = glyphs.get(ch)
+        if not g:
+            cx += 6 * scale
+            continue
+        if g["w"] > 0 and g["h"] > 0:
+            crop = atlas.crop((g["x"], g["y"], g["x"] + g["w"], g["y"] + g["h"]))
+            arr = np.array(crop, dtype=np.uint8)
+            mask = arr[:, :, 3] >= 128
+            arr[mask, 0], arr[mask, 1], arr[mask, 2] = tint
+            tinted = Image.fromarray(arr, mode="RGBA").resize(
+                (g["w"] * scale, g["h"] * scale), resample=Image.Resampling.NEAREST
+            )
+            sheet.paste(tinted, (cx + g["ox"] * scale, y + g["oy"] * scale), tinted)
+        cx += g["advance"] * scale
+
+
+def build_contact_sheet_2b(out_path: Path | None = None) -> Path:
+    """
+    Generate public/assets/sprites/_contact_sheet.png displaying:
+      - All 9 rooms (2x = 360x108px over checkerboard so transparent apt windows are obvious)
+      - Floor scaffolding (2x = 360x108px)
+      - Elevator cab, shaft segment, up/down arrows, and all Step 2B props (with pending slots labeled)
+      - All 8 UI 9-slices (2x), 5 hats (4x), 23 icons (3x), and 1-bit bitmap font EN/ES/FR sample
+    """
+    if out_path is None:
+        out_path = OUT_DIR / "_contact_sheet.png"
+
+    sheet_w = 1140
+    sheet_h = 1130
+    pad = 16
+    sheet = Image.new("RGBA", (sheet_w, sheet_h), (*hex_to_rgb("#141b2d"), 255))
+    draw = ImageDraw.Draw(sheet)
+
+    font_path = REPO_ROOT / "public" / "assets" / "fonts" / "pixel.ttf"
+    title_font = ImageFont.truetype(str(font_path), 16) if font_path.exists() else ImageFont.load_default()
+    sec_font = ImageFont.truetype(str(font_path), 10) if font_path.exists() else ImageFont.load_default()
+    lbl_font = ImageFont.truetype(str(font_path), 8) if font_path.exists() else ImageFont.load_default()
+
+    gold = (*hex_to_rgb("#f7c948"), 255)
+    cyan = (*hex_to_rgb("#4da6ff"), 255)
+    cream = (*hex_to_rgb("#fff6e5"), 255)
+    green = (*hex_to_rgb("#7bbd66"), 255)
+    amber = (*hex_to_rgb("#f5a95d"), 255)
+    card_bg = (*hex_to_rgb("#20273b"), 255)
+
+    draw.text((pad, 12), "HAPPY HIGH-RISE — STEP 2B CONTACT SHEET", fill=gold, font=title_font)
+    draw.rectangle([0, 38, sheet_w, 39], fill=cyan)
+
+    # 1. Rooms (3 cols x 3 rows + scaffolding on row 4 col 1)
+    y_cur = 50
+    draw.text((pad, y_cur), "ROOMS (180x54PX @ 2X — CHECKERBOARD REVEALS TRANSPARENT APARTMENT WINDOWS)", fill=cyan, font=sec_font)
+    y_cur += 16
+    cols = 3
+    rw, rh = 360, 108
+    for idx, name in enumerate(FLOOR_NAMES_2B + ["floor_scaffolding"]):
+        r = idx // cols
+        c = idx % cols
+        x0 = pad + c * (rw + 14)
+        y0 = y_cur + r * (rh + 26)
+        _draw_checkerboard(sheet, x0, y0, rw, rh, chk=6)
+        p = OUT_DIR / "floors" / f"{name}.png"
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            big = im.resize((rw, rh), resample=Image.Resampling.NEAREST)
+            sheet.paste(big, (x0, y0), big)
+            trans = int(np.sum(np.array(im)[:, :, 3] == 0))
+            meta_txt = f"{im.size[0]}x{im.size[1]}PX" + (f" ({trans} TRANSP PX)" if trans > 0 else "")
+            draw.rectangle([x0, y0, x0 + rw - 1, y0 + rh - 1], outline=cyan)
+            draw.text((x0 + 2, y0 + rh + 3), f"{name.upper()} — {meta_txt}", fill=cream, font=lbl_font)
+        else:
+            draw.rectangle([x0, y0, x0 + rw - 1, y0 + rh - 1], fill=card_bg, outline=amber)
+            draw.text((x0 + 8, y0 + 48), f"PENDING: {name}", fill=amber, font=sec_font)
+
+    # 2. Elevator & Props section (beside scaffolding on row 4 cols 2-3 + dedicated props strip below)
+    # Row 4 col 2-3: Elevator shaft + cab + arrows + 2 ready decor props
+    ex0 = pad + (rw + 14)
+    ey0 = y_cur + 3 * (rh + 26)
+    draw.rectangle([ex0, ey0, ex0 + rw * 2 + 13, ey0 + rh + 16], fill=card_bg, outline=cyan)
+    draw.text((ex0 + 8, ey0 + 4), "ELEVATOR (SHAFT 36x68, CAB 30x46, ARROWS 32x32 @ 1.5x-2x)", fill=cyan, font=lbl_font)
+    px_cur = ex0 + 14
+    for rel, sc, lbl in [
+        ("elevator/shaft_segment.png", 1, "SHAFT 36x68"),
+        ("elevator/elevator_cab.png", 2, "CAB 30x46"),
+        ("elevator/arrow_up.png", 2, "UP 32x32"),
+        ("elevator/arrow_down.png", 2, "DOWN 32x32"),
+    ]:
+        p = OUT_DIR / rel
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            bw, bh = im.size[0] * sc, im.size[1] * sc
+            _draw_checkerboard(sheet, px_cur, ey0 + 18, bw, bh, chk=6)
+            big = im.resize((bw, bh), resample=Image.Resampling.NEAREST)
+            sheet.paste(big, (px_cur, ey0 + 18), big)
+            draw.text((px_cur, ey0 + 18 + bh + 3), lbl, fill=cream, font=lbl_font)
+            px_cur += max(bw, 76) + 20
+
+    # 3. Props Strip (Decor + Minigames — showing ready + pending clearly)
+    y_cur = ey0 + rh + 30
+    draw.text((pad, y_cur), "DECOR & MINIGAME PROPS (2x NEAREST — READY VS PENDING QUOTA)", fill=cyan, font=sec_font)
+    y_cur += 16
+    prop_card_w = 132
+    prop_card_h = 84
+    p_cols = 8
+    prop_items = [s for s in PROP_SPECS if s[1] != "elevator_cab"]
+    for idx, (subdir, stem, tw, th, _ab) in enumerate(prop_items):
+        r = idx // p_cols
+        c = idx % p_cols
+        x0 = pad + c * (prop_card_w + 6)
+        y0 = y_cur + r * (prop_card_h + 6)
+        p = OUT_DIR / subdir / f"{stem}.png"
+        draw.rectangle([x0, y0, x0 + prop_card_w, y0 + prop_card_h], fill=card_bg, outline=green if p.exists() else amber)
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            sc = 2 if max(im.size) <= 28 else 1
+            bw, bh = im.size[0] * sc, im.size[1] * sc
+            cx = x0 + (prop_card_w - bw) // 2
+            cy = y0 + 8 + (48 - bh) // 2
+            _draw_checkerboard(sheet, cx, cy, bw, bh, chk=4)
+            big = im.resize((bw, bh), resample=Image.Resampling.NEAREST)
+            sheet.paste(big, (cx, cy), big)
+            draw.text((x0 + 4, y0 + 62), stem.upper()[:16], fill=cream, font=lbl_font)
+            draw.text((x0 + 4, y0 + 72), f"{im.size[0]}x{im.size[1]}PX", fill=green, font=lbl_font)
+        else:
+            draw.text((x0 + 6, y0 + 24), "PENDING QUOTA", fill=amber, font=lbl_font)
+            draw.text((x0 + 4, y0 + 62), stem.upper()[:16], fill=cream, font=lbl_font)
+            draw.text((x0 + 4, y0 + 72), f"{tw}x{th}PX", fill=amber, font=lbl_font)
+
+    # 4. UI 9-Slices & Hats row
+    y_cur += 2 * (prop_card_h + 6) + 12
+    draw.text((pad, y_cur), "UI 9-SLICES (16x16PX @ 2x)  &  COSMETIC HATS (14x10PX @ 3x)", fill=cyan, font=sec_font)
+    y_cur += 16
+    ux = pad
+    ui_names = [
+        "panel_hud_bar", "btn_blue_tile", "btn_green", "btn_gold_frame",
+        "btn_yellow_action", "btn_red_x", "panel_purple_modal", "speech_bubble",
+    ]
+    for name in ui_names:
+        p = OUT_DIR / "ui" / f"{name}.png"
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            big = im.resize((44, 44), resample=Image.Resampling.NEAREST)
+            _draw_checkerboard(sheet, ux, y_cur, 44, 44, chk=4)
+            sheet.paste(big, (ux, y_cur), big)
+            draw.text((ux, y_cur + 47), name.replace("panel_", "").replace("btn_", "").upper()[:9], fill=cream, font=lbl_font)
+        ux += 74
+
+    ux += 24
+    for name in ["hat_chef", "hat_beanie", "hat_leaf", "hat_crown", "hat_beret"]:
+        p = OUT_DIR / "hats" / f"{name}.png"
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            big = im.resize((im.size[0] * 3, im.size[1] * 3), resample=Image.Resampling.NEAREST)
+            _draw_checkerboard(sheet, ux, y_cur + 6, big.width, big.height, chk=4)
+            sheet.paste(big, (ux, y_cur + 6), big)
+            draw.text((ux, y_cur + 47), name.replace("hat_", "").upper(), fill=cream, font=lbl_font)
+        ux += 78
+
+    # 5. Icons row (all 23 Step 2B icons @ 2x)
+    y_cur += 68
+    draw.text((pad, y_cur), "ICONS (12x12PX, UMBRELLA 14x10, NEWS 16x10 @ 2x)", fill=cyan, font=sec_font)
+    y_cur += 16
+    icon_names = [
+        "coin", "crystal", "person", "building", "menu_x", "alert_excl",
+        "stock_box", "hammer", "vip_crown", "elev_arrows", "heart_pink", "red_x",
+        "stock_pip_lit", "silhouette_filled", "silhouette_empty", "controller",
+        "keyhole", "wrench", "camera", "magnifying_glass", "raindrop",
+        "umbrella_tiny", "news_badge",
+    ]
+    ix = pad
+    iy = y_cur
+    for name in icon_names:
+        p = OUT_DIR / "icons" / f"{name}.png"
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            bw, bh = im.size[0] * 2, im.size[1] * 2
+            _draw_checkerboard(sheet, ix, iy, bw, bh, chk=4)
+            big = im.resize((bw, bh), resample=Image.Resampling.NEAREST)
+            sheet.paste(big, (ix, iy), big)
+            draw.text((ix, iy + 27), name[:6].upper(), fill=cream, font=lbl_font)
+        ix += 47
+        if ix > sheet_w - 60:
+            ix = pad
+            iy += 42
+
+    # 6. 1-Bit Bitmap Font Atlas sample
+    y_cur = iy + 48
+    draw.rectangle([pad, y_cur, sheet_w - pad, y_cur + 58], fill=card_bg, outline=gold)
+    draw.text((pad + 8, y_cur + 6), "1-BIT BITMAP FONT ATLAS SAMPLE (ASCII 32..126 + EN/ES/FR LATIN-1 EXTENDED):", fill=gold, font=lbl_font)
+    _draw_bitmap_sample(sheet, draw, pad + 8, y_cur + 20, "Happy High-Rise! EN/ES/FR: ¡Café! ¿Niño? Crème brûlée — ÁÉÍÓÚÜÑáéíóúüñ", hex_to_rgb("#fff6e5"))
+    _draw_bitmap_sample(sheet, draw, pad + 8, y_cur + 38, "ÀÂÇÈÊËÎÏÔÙÛ àâçèêëîïôùû  12,345 Coins  1.00aa  CLOSED / STOCK!", hex_to_rgb("#7ed1c8"))
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_path, format="PNG")
+    return out_path
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Happy High-Rise 48-color pixel asset unifier")
-    parser.add_argument("--only", choices=["animals", "portrait", "floors"], help="Process one group")
+    parser.add_argument("--only", choices=["animals", "portrait", "floors", "props"], help="Process one group")
     parser.add_argument("--all", action="store_true", help="Process all available raw asset groups")
     parser.add_argument("--contact-sheet-2a", action="store_true", help="Generate _contact_sheet_2a.png")
+    parser.add_argument("--contact-sheet", action="store_true", help="Generate Step 2B _contact_sheet.png")
     args = parser.parse_args()
 
     if args.only == "animals":
@@ -674,16 +1054,23 @@ def main() -> None:
         process_portrait()
     elif args.only == "floors":
         process_floors()
+    elif args.only == "props":
+        process_props()
     elif args.all:
         process_animals()
         process_portrait()
         process_floors()
+        process_props()
 
     if args.contact_sheet_2a:
         sheet = build_contact_sheet_2a()
-        print(f"[OK] Contact sheet -> {sheet.relative_to(REPO_ROOT)}")
+        print(f"[OK] Contact sheet 2A -> {sheet.relative_to(REPO_ROOT)}")
 
-    if not any([args.only, args.all, args.contact_sheet_2a]):
+    if args.contact_sheet:
+        sheet = build_contact_sheet_2b()
+        print(f"[OK] Contact sheet 2B -> {sheet.relative_to(REPO_ROOT)}")
+
+    if not any([args.only, args.all, args.contact_sheet_2a, args.contact_sheet]):
         parser.print_help()
 
 
