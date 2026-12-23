@@ -26,7 +26,7 @@ export class Camera {
   ) {
     this.isModalOpenFn = options.isModalOpen ?? (() => false);
     this.getReducedMotionFn = options.getReducedMotion ?? (() => false);
-    // Start cleanly showing Cargo Bay (-1), Arrivals (0), Cozy Paw Apts (1), Whisker Cafe (2) & ADD LEVEL slot
+    // Start cleanly showing sub-level (-1), Arrivals (0), Cozy Paw Apts (1), Whisker Cafe (2) & ADD LEVEL slot
     const { maxY } = this.getBounds();
     this.y = maxY;
   }

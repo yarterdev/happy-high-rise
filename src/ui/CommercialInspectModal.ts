@@ -23,7 +23,7 @@ function formatShortTime(seconds: number): string {
 /**
  * Inspect modal for built Commercial floors (Step 7):
  * - Inline floor rename
- * - 3 worker slots (unlocking Tiers 1-3) with unemployed picker highlighting skill / Dream Job / Couple matches
+ * - 3 worker slots (unlocking Tiers 1-3) with On Break picker highlighting skill / Dream Job / Couple matches
  * - 3 stock tier cards with RESTOCK button and live restock countdown
  * - Floor Manager (15 Crystals) & AUTO-STOCK toggle (free with Lv.10 worker or Manager)
  * - Red [X] close button strictly unsubscribing all listeners

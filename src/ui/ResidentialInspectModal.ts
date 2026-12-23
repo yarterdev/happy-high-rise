@@ -32,7 +32,7 @@ const DECOR_SLOTS: ReadonlyArray<{ slot: DecorSlot; labelKey: "res.slot_wall" | 
  * Inspect modal for Residential floors:
  * - Inline floor rename button
  * - Tab 1 ("NEIGHBORS"): species+hat sprite, Dream Job, 5 skills, Couple/Roommates badge,
- *   compact 5-Hat wardrobe picker, and safe 2-tap Evict button (`GameManager.evictNeighbor(id)`)
+ *   compact 5-Hat wardrobe picker, and safe 2-tap Move Out button (`GameManager.evictNeighbor(id)`)
  * - Tab 2 ("DECORATE"): all 9 decor items grouped by slot with live canvas updates
  * - Red [X] close button strictly unsubscribing all EventBus & DOM listeners
  */
@@ -276,7 +276,9 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
       evictBtn.type = "button";
       const isConfirm = confirmEvictId === neighbor.id;
       evictBtn.className = `hhr-mini-btn hhr-evict-btn${isConfirm ? " is-danger" : ""}`;
-      evictBtn.textContent = isConfirm ? t("res.confirm_evict") : t("neighbor.evict");
+      evictBtn.textContent = isConfirm
+        ? t("res.confirm_evict", { name: neighbor.name })
+        : t("neighbor.evict");
       evictBtn.addEventListener("click", () => {
         if (confirmEvictId !== neighbor.id) {
           AudioManager.getInstance().playTap();

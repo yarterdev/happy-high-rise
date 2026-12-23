@@ -1,7 +1,7 @@
 import {
-  APP_VERSION,
   BOTTOM_HUD_HEIGHT,
   FLOOR_WIDTH,
+  NPC_FOOT_Y,
   PALETTE,
   SHAFT_WIDTH,
   TOP_HUD_HEIGHT,
@@ -13,6 +13,7 @@ import { ADD_LEVEL_HEADROOM, Camera } from "../engine/Camera";
 import type { LogicalPoint } from "../engine/CanvasStage";
 import type { InputManager } from "../engine/InputManager";
 import {
+  getHeadTopOffset,
   NPCEntity,
   renderFloatingPopups,
   updateFloatingPopups,
@@ -37,8 +38,10 @@ import { t } from "../systems/I18n";
 import { openAddLevelModal } from "../ui/AddLevelModal";
 import { openCommercialInspectModal } from "../ui/CommercialInspectModal";
 import { openFloorRenameModal } from "../ui/FloorRenameModal";
+import { HUDRenderer } from "../ui/HUDRenderer";
 import type { ModalManager } from "../ui/ModalManager";
 import { openResidentialInspectModal } from "../ui/ResidentialInspectModal";
+import { TutorialOverlay } from "../ui/TutorialOverlay";
 import { openVipChoiceModal, openVipDropConfirmModal } from "../ui/VipChoiceModal";
 import { ElevatorSystem, MAX_VIP_QUEUE_SIZE } from "./ElevatorSystem";
 
@@ -80,6 +83,8 @@ export class TowerView {
   private readonly modalManager: ModalManager;
   private readonly floorRenderer: FloorRenderer;
   private readonly elevatorSystem: ElevatorSystem;
+  private readonly hud: HUDRenderer;
+  private readonly tutorial: TutorialOverlay;
   private readonly npcEntities = new Map<string, NPCEntity>();
   private readonly floorVisitors: FloorVisitor[] = [];
   private readonly ambientCustomers: AmbientCustomer[] = [];
@@ -88,6 +93,9 @@ export class TowerView {
 
   private activeMinigame: ActiveMinigame | null = null;
   private onMinigameActiveChange: ((active: boolean) => void) | null = null;
+  private lastRenderCtx: CanvasRenderingContext2D | null = null;
+  private bountyTimerSec = 180 + Math.random() * 120; // 3-5 min
+  private bountyPulseSec = 0;
 
   private flashFloorIndex: number | null = null;
   private flashTimerSec = 0;
@@ -166,9 +174,64 @@ export class TowerView {
       },
     });
 
+    this.hud = new HUDRenderer(assets, {
+      onPanToFloor: (floorIndex) => this.camera.panToFloor(floorIndex),
+      onOpenCommercial: (floorIndex) => this.openCommercialModal(floorIndex),
+      onStartRestock: (floorIndex, tier) => this.startRestockMinigame(floorIndex, tier),
+      onToggleElevatorControls: () => this.elevatorSystem.toggleControlsFromHud(),
+      onBoardVip: () => {
+        if (!this.elevatorSystem.boardVip(0)) {
+          this.showToast(t("hud.arrivals_pan"));
+        }
+      },
+      onOpenMenu: () => {
+        AudioManager.getInstance().playTap();
+        this.showToast(t("hud.menu_soon"));
+      },
+      onOpenStore: () => {
+        AudioManager.getInstance().playTap();
+        this.showToast(t("hud.store_soon"));
+      },
+      onMissionPortraitTap: () => {
+        AudioManager.getInstance().playTap();
+        const gm = GameManager.getInstance();
+        const bounty = gm.getActiveBountyTarget();
+        if (bounty) {
+          const theme = t(`bounty.theme.${gm.getSeekEventTheme()}`);
+          this.showToast(t("bounty.offer", { theme, name: bounty.name }));
+          return;
+        }
+        const m = gm.getState().missions[0];
+        if (m) {
+          this.showToast(
+            m.completed && !m.claimed
+              ? t("hud.mission_ready")
+              : `${t(m.titleKey as Parameters<typeof t>[0])} (${m.progress}/${m.targetCount})`,
+          );
+        } else {
+          this.showToast(t("hud.arrivals_pan"));
+        }
+      },
+      onToast: (msg) => this.showToast(msg),
+    });
+    this.tutorial = new TutorialOverlay(assets);
+
     this.syncNpcEntities();
     this.cleanups.push(
-      GameManager.getInstance().on("stateChanged", () => this.syncNpcEntities()),
+      GameManager.getInstance().on("stateChanged", () => {
+        this.syncNpcEntities();
+        GameManager.getInstance().evaluateTutorialProgress();
+      }),
+    );
+
+    // Z-order layer: HUD, Photo Mode 1-tap snap, Action Tray & Tutorial SKIP
+    this.cleanups.push(
+      this.input.registerHitLayer("hud", (pt) => {
+        if (this.hud.handleTap(pt, this.elevatorSystem, () => this.snapAndExitPhotoMode())) {
+          return true;
+        }
+        return this.tutorial.handleTap(pt);
+      }),
     );
 
     // Z-order layer: Floating World Buttons (above Floor Interiors)
@@ -226,12 +289,44 @@ export class TowerView {
       }),
     );
 
-    // Z-order layer: Floor Interiors
+    // Z-order layer: Floor Interiors & Seek-and-Find Event target taps
     this.cleanups.push(
       this.input.registerHitLayer("floor", (pt) => {
         if (pt.y < TOP_HUD_HEIGHT || pt.y > VIEWPORT_H - BOTTOM_HUD_HEIGHT) return false;
         if (pt.x < SHAFT_WIDTH) return false;
         const gm = GameManager.getInstance();
+
+        // Check Seek-and-Find event target hit before opening floor inspect modal
+        const bountyTarget = gm.getActiveBountyTarget();
+        if (bountyTarget) {
+          const npc = this.npcEntities.get(bountyTarget.id);
+          if (npc) {
+            const floorSy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(npc.floorIndex));
+            const footX = SHAFT_WIDTH + npc.localX;
+            const footY = floorSy + NPC_FOOT_Y;
+            if (Math.abs(pt.x - footX) <= 16 && pt.y >= footY - 40 && pt.y <= footY + 6) {
+              const theme = t(`bounty.theme.${gm.getSeekEventTheme()}`);
+              const claimed = gm.claimSeekBounty(bountyTarget.id);
+              if (claimed) {
+                AudioManager.getInstance().playPerfect();
+                AudioManager.getInstance().haptic(18);
+                this.spawnPopup({
+                  kind: "text",
+                  x: footX,
+                  y: Camera.getFloorTopWorldY(npc.floorIndex) + 28,
+                  text: "+1C!",
+                  color: PALETTE.goldHighlight,
+                  durationSec: 1.4,
+                  worldSpace: true,
+                });
+                this.showToast(t("bounty.claimed", { theme, name: claimed.name }));
+                this.bountyTimerSec = 180 + Math.random() * 120;
+                return true;
+              }
+            }
+          }
+        }
+
         const worldY = this.camera.screenToWorldY(pt.y);
         const tappedIndex = -Math.floor(worldY / 68);
         const floor = gm.getFloor(tappedIndex);
@@ -264,6 +359,32 @@ export class TowerView {
         return true;
       }),
     );
+  }
+
+  public getHud(): HUDRenderer {
+    return this.hud;
+  }
+
+  public getTutorial(): TutorialOverlay {
+    return this.tutorial;
+  }
+
+  public snapAndExitPhotoMode(triggerDownload = true): {
+    width: number;
+    height: number;
+    filename: string;
+    dataUrl: string;
+  } | null {
+    this.hud.setPhotoMode(false);
+    if (!this.lastRenderCtx) return null;
+    // Render a pristine HUD-free frame strictly for the 4x photo export
+    this.hud.setPhotoMode(true);
+    this.render(this.lastRenderCtx);
+    const result = this.hud.exportPhotoPng(this.lastRenderCtx.canvas, triggerDownload);
+    this.hud.setPhotoMode(false);
+    AudioManager.getInstance().playPerfect();
+    this.showToast(t("hud.photo_saved"));
+    return result;
   }
 
   public setMinigameActiveHook(fn: (active: boolean) => void): void {
@@ -405,7 +526,7 @@ export class TowerView {
     for (const neighbor of neighbors) {
       liveIds.add(neighbor.id);
 
-      // Assigned workers pace inside their built workplace; unemployed Neighbors pace at home
+      // Assigned workers pace inside their built workplace; Neighbors on break pace at home
       let displayFloor = neighbor.homeFloorIndex;
       if (neighbor.workFloorIndex !== null) {
         const workFloor = gm.getFloor(neighbor.workFloorIndex);
@@ -471,6 +592,20 @@ export class TowerView {
     if (this.activeMinigame) {
       this.activeMinigame.update(dtSec);
       return;
+    }
+
+    this.bountyPulseSec += dtSec;
+    const gmCheck = GameManager.getInstance();
+    if (!gmCheck.getActiveBountyTarget() && gmCheck.getState().neighbors.length >= 3) {
+      this.bountyTimerSec -= dtSec;
+      if (this.bountyTimerSec <= 0) {
+        const started = gmCheck.startSeekBounty();
+        if (started) {
+          const theme = t(`bounty.theme.${gmCheck.getSeekEventTheme()}`);
+          this.showToast(t("bounty.offer", { theme, name: started.name }));
+        }
+        this.bountyTimerSec = 180 + Math.random() * 120;
+      }
     }
 
     for (const npc of this.npcEntities.values()) {
@@ -666,10 +801,22 @@ export class TowerView {
     ctx.rect(SHAFT_WIDTH, 0, FLOOR_WIDTH, VIEWPORT_H);
     ctx.clip();
 
+    const bountyTarget = gm.getActiveBountyTarget();
     for (const npc of this.npcEntities.values()) {
       const floorSy = builtVisibleFloors.get(npc.floorIndex);
       if (floorSy === undefined) continue;
       npc.renderOnFloor(ctx, this.assets, floorSy, reducedMotion);
+      if (bountyTarget && bountyTarget.id === npc.id && !this.hud.isPhotoMode()) {
+        const bx = Math.round(SHAFT_WIDTH + npc.localX);
+        const bob = reducedMotion ? 0 : Math.round(Math.sin(this.bountyPulseSec * 5.5) * 1.5);
+        const headTop = floorSy + NPC_FOOT_Y - 22 + getHeadTopOffset(npc.speciesKey);
+        const by = Math.round(headTop - (npc.hatId !== "none" ? 18 : 13) + bob);
+        ctx.fillStyle = PALETTE.inkOutline;
+        ctx.fillRect(bx - 7, by - 7, 14, 14);
+        ctx.fillStyle = PALETTE.goldHighlight;
+        ctx.fillRect(bx - 6, by - 6, 12, 12);
+        this.assets.drawSprite(ctx, "magnifying_glass", bx - 6, by - 6, 12, 12);
+      }
     }
 
     // 5b. Render delivered visitors/VIPs visibly walking & browsing on destination floors
@@ -689,42 +836,53 @@ export class TowerView {
     ctx.restore();
 
     // 5d. Render yellow right-side Commercial action buttons (alert_excl / stock_box) above NPCs
-    for (const floor of sortedFloors) {
-      const sy = builtVisibleFloors.get(floor.floorIndex);
-      if (sy === undefined) continue;
-      this.floorRenderer.renderCommercialActionButton(ctx, floor, sy);
+    if (!this.hud.isPhotoMode()) {
+      for (const floor of sortedFloors) {
+        const sy = builtVisibleFloors.get(floor.floorIndex);
+        if (sy === undefined) continue;
+        this.floorRenderer.renderCommercialActionButton(ctx, floor, sy);
+      }
     }
 
     // 6. Render waiting Lobby VIPs, 30x46px cab + sliding doors, and riding passenger
     this.elevatorSystem.renderWorld(ctx, reducedMotion);
 
-    // 7. Floating Gold ADD LEVEL Button (pinned at top-center like 5888/5889.png)
-    this.renderAddLevelButton(ctx, gm.getBuiltFloorCount());
+    const photoActive = this.hud.isPhotoMode();
+    this.lastRenderCtx = ctx;
 
-    // 8. Beveled Up/Down elevator controls (hidden until cab or alert button tapped)
-    this.elevatorSystem.renderControls(ctx);
+    // 7. Floating Gold ADD LEVEL Button (pinned at top-center like 5888.png)
+    if (!photoActive) {
+      this.renderAddLevelButton(ctx, gm.getBuiltFloorCount());
+    }
 
-    // 9. Compact Elevator Alert Action-Tray button (above bottom HUD bar when passenger aboard)
-    this.elevatorSystem.renderAlertButton(ctx);
+    // 8. Beveled Up/Down elevator controls (hidden until cab or Action-Tray elevator button tapped)
+    if (!photoActive) {
+      this.elevatorSystem.renderControls(ctx);
+    }
 
-    // 10. Floating world/screen popups (heart_pink, +Coins, -1 MIN!)
-    renderFloatingPopups(
-      ctx,
-      this.assets,
-      this.popups,
-      (worldY) => this.camera.worldToScreenY(worldY),
-      reducedMotion,
-    );
+    // 9. Floating world/screen popups (heart_pink, +Coins, -1 MIN!)
+    if (!photoActive) {
+      renderFloatingPopups(
+        ctx,
+        this.assets,
+        this.popups,
+        (worldY) => this.camera.worldToScreenY(worldY),
+        reducedMotion,
+      );
+    }
 
-    // 11. Lightweight HUD shell bars (Top 20px / Bottom 24px — full Action Tray in Step 9A)
-    this.renderHudShell(ctx);
+    // 10. 1:1 Canvas HUD (Top bar, Mayor Cat portrait, 5-button Action Tray at y=334, Bottom bar)
+    this.hud.render(ctx, this.elevatorSystem);
 
-    // 11. Subtle transient tap feedback toast
-    if (this.toastText && this.toastTimerSec > 0) {
-      const tw = Math.min(180, this.assets.measurePixelText(this.toastText) + 14);
+    // 11. Non-intrusive 3-step Mayor Cat onboarding banner (new saves only)
+    this.tutorial.render(ctx, photoActive || this.activeMinigame !== null);
+
+    // 12. Subtle transient tap feedback toast
+    if (this.toastText && this.toastTimerSec > 0 && !photoActive) {
+      const tw = Math.min(196, this.assets.measurePixelText(this.toastText) + 14);
       const th = 16;
       const tx = Math.round((VIEWPORT_W - tw) / 2);
-      const ty = VIEWPORT_H - BOTTOM_HUD_HEIGHT - 22;
+      const ty = VIEWPORT_H - BOTTOM_HUD_HEIGHT - 46;
       this.assets.drawNineSlice(ctx, "panel_hud_bar", tx, ty, tw, th, 4);
       this.assets.drawPixelText(ctx, this.toastText, tx + tw / 2, ty + th / 2 + 1, PALETTE.goldHighlight, {
         align: "center",
@@ -733,7 +891,7 @@ export class TowerView {
       });
     }
 
-    // 12. Active Restocking Minigame (strict top Z-order over tower, HUD & toast)
+    // 13. Subtle Photo Mode snap hint (only briefly before 1-tap snap)
     if (this.activeMinigame) {
       this.activeMinigame.render(ctx);
     }
@@ -759,58 +917,6 @@ export class TowerView {
     });
     this.assets.drawSprite(ctx, "coin", r.x + 29, r.y + 15, 12, 12);
     this.assets.drawPixelText(ctx, costStr, r.x + 44, r.y + 21, PALETTE.goldHighlight, {
-      baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
-    });
-  }
-
-  private renderHudShell(ctx: CanvasRenderingContext2D): void {
-    const gm = GameManager.getInstance();
-    const state = gm.getState();
-
-    // Top HUD Bar (y: 0..20)
-    this.assets.drawNineSlice(ctx, "panel_hud_bar", 0, 0, VIEWPORT_W, TOP_HUD_HEIGHT, 4);
-    this.assets.drawSprite(ctx, "person", 5, 4, 12, 12);
-    this.assets.drawPixelText(ctx, String(state.neighbors.length), 19, 10, "#fff6e5", {
-      baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
-    });
-
-    this.assets.drawPixelText(ctx, t("app.title").toUpperCase(), VIEWPORT_W / 2, 10, PALETTE.goldHighlight, {
-      align: "center",
-      baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
-    });
-
-    const floorCountStr = String(gm.getBuiltFloorCount());
-    this.assets.drawPixelText(ctx, floorCountStr, VIEWPORT_W - 19, 10, "#fff6e5", {
-      align: "right",
-      baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
-    });
-    this.assets.drawSprite(ctx, "building", VIEWPORT_W - 17, 4, 12, 12);
-
-    // Bottom HUD Bar (y: 360..384)
-    const by = VIEWPORT_H - BOTTOM_HUD_HEIGHT;
-    this.assets.drawNineSlice(ctx, "panel_hud_bar", 0, by, VIEWPORT_W, BOTTOM_HUD_HEIGHT, 4);
-
-    // Coins pill
-    this.assets.drawSprite(ctx, "coin", 6, by + 6, 12, 12);
-    this.assets.drawPixelText(ctx, gm.getCoins().toFormattedString(), 20, by + 12, PALETTE.goldHighlight, {
-      baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
-    });
-
-    // Crystals pill
-    this.assets.drawSprite(ctx, "crystal", 84, by + 6, 12, 12);
-    this.assets.drawPixelText(ctx, String(gm.getCrystals()), 98, by + 12, "#9ed4ff", {
-      baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
-    });
-
-    // Right version badge (MENU button wired in Step 9A/9B)
-    this.assets.drawPixelText(ctx, APP_VERSION.toUpperCase(), VIEWPORT_W - 8, by + 12, "#7ed1c8", {
-      align: "right",
       baseline: "middle",
       shadowColor: PALETTE.inkOutline,
     });

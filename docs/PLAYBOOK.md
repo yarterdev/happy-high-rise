@@ -32,7 +32,7 @@ This is the complete, audited, end-to-end build playbook for **Happy High-Rise**
 | Phase | Steps | What You End Up With |
 | --- | --- | --- |
 | Pre-Flight | Step 0 | Antigravity Mobile installed, empty `happy-high-rise` GitHub repo connected, Remote Agents selected, screenshots album ready |
-| v1.0 Core | Steps 1, 2A, 2B, 3–8, 9A, 9B, 10 | Playable offline-capable mobile PWA with full tower, 3-queue elevator, Neighbors, hats, shops, minigames, 3 languages (EN/ES/FR), guided tutorial, Photo Mode, Seek-and-Find bounties, Achievements, 7-day Daily Gift, VIPs, and Offline Modal |
+| v1.0 Core | Steps 1, 2A, 2B, 3–8, 9A, 9B, 10 | Playable offline-capable mobile PWA with full tower, 3-queue elevator, Neighbors, hats, shops, minigames, 3 languages (EN/ES/FR), guided tutorial, Photo Mode, Seek-and-Find events, Achievements, 7-day Daily Gift, VIPs, and Offline Modal |
 | Dev Tools | Step 10.5 | Silent touch-combo hidden `DevCheatModal` (zero hints for normal players) |
 | v1.1 Flow | Step 11 | Real-time skybox (visible through apartment windows), rain buffs, Mayor Cat News Flash, elevator streaks, floor synergies & safe floor swapping |
 | v1.5 Social | Steps 12, 13A, 13B, 14 | Food tastes, pocket items, compatibility, zero-penalty mediation rewards, tower-wide crushes, Living Rooftop, and 4 underground Sub-Levels |
@@ -184,7 +184,7 @@ Execute ONLY Step 3 right now.
 1. `src/models/GameTypes.ts`: `NeighborData` (including `hatId`), `FloorData`, `UserSettings` (`bgmVolume`, `sfxVolume`, `language`, `hapticsEnabled`, `reducedMotion`, `batterySaver30Fps`, `largeModalText`, `newsFlashEnabled`), `MissionData`, `AchievementData` (8 starter achievements), `DailyLoginState` (`lastClaimDateStr`, `streakDay`), `SeekBountyData`, `TowerTalkPost`.
 1. `tools/generate_audio_assets.py` & `src/systems/AudioManager.ts`: Synthesize seamless 8-bar 85 BPM lo-fi loop `bgm/lofi_85bpm.wav` (**22.05 kHz 16-bit mono**, warm Rhodes 7th chords, upright bass, muffled drums, vinyl crackle) + 6 SFX (`tap`, `coin`, `ding`, `perfect`, `build`, `error`). Compress to `.mp3` if `ffmpeg` exists; load via `${import.meta.env.BASE_URL}assets/audio/...` with `.wav` fallback. Resume `AudioContext` on EVERY `pointerdown` and `visibilitychange` (`visible`). Include BGM/SFX GainNodes, `setMenuDuck()`, pitch-randomized SFX, and `haptic(ms)` helper.
 1. `src/systems/SaveManager.ts`: `schemaVersion: 1`, `migrateSave(raw)`, auto-save every 15s + transactions + `visibilitychange`/`pagehide`, `exportSaveString()`, validated `importSaveString()`, `resetSave()`.
-1. `src/systems/GameManager.ts`: Singleton + EventBus (`on()` returns `unsubscribe`). Starter tower: 2,500 Coins, 15 Crystals, Floor -1 Cargo Bay, Floor 0 Arrivals, Floor 1 Cozy Paw Apts (2 starter Neighbors), Floor 2 Whisker Cafe (Starter Neighbor #1 assigned to Slot 0, Tier 1 stocked; Starter Neighbor #2 unemployed), `tutorialStep = 0`, 1 welcoming TowerTalk post, 1 starter Mission. Include `evictNeighbor(id)` atomic cleanup, 50-post cap on `addTowerTalkPost()`, `getPassiveRatePerSec(): BigNumber`, `applyElevatorTimerReduction(floorIndex, 60)`, and `checkAchievements()`.
+1. `src/systems/GameManager.ts`: Singleton + EventBus (`on()` returns `unsubscribe`). Starter tower: 2,500 Coins, 15 Crystals, Floor -1 random cozy sub-level (Cozy Cellar, Pantry Vault, or Craft Workshop; internal id `floor_cargo_bay`), Floor 0 Arrivals, Floor 1 Cozy Paw Apts (2 starter Neighbors), Floor 2 Whisker Cafe (Starter Neighbor #1 assigned to Slot 0, Tier 1 stocked; Starter Neighbor #2 On Break), `tutorialStep = 0`, 1 welcoming TowerTalk post, 1 starter Mission. Include `evictNeighbor(id)` atomic cleanup, 50-post cap on `addTowerTalkPost()`, `getPassiveRatePerSec(): BigNumber`, `applyElevatorTimerReduction(floorIndex, 60)`, and `checkAchievements()`.
 1. Verify BigNumber edge cases (`10^15 -> 1.00aa`, `10^18 -> 1.00ab`, subtraction clamping), audio files, and `npx tsc --noEmit`. Stop for approval.
 
 
@@ -230,7 +230,7 @@ Execute ONLY Step 6 right now.
 
 
 1. `src/floors/ResidentialFloor.ts`: Sage header bar with renameable name + 2 Neighbor silhouette icons; 2-Neighbor cap; 80% ROOMMATES / 20% COUPLE roll when 2nd Neighbor moves in (skipping roll if already coupled); Couple floating hearts; 3 decor anchor slots (wall `(92,24)`, floor `(128,52)`, accent `(56,48)`) drawn behind walking Neighbors.
-1. `src/ui/ResidentialInspectModal.ts` (via `ModalManager`): Inline floor rename button; Tab 1 ("NEIGHBORS") with species+hat sprite, Dream Job, skills, Couple/Roommates badge, compact 5-Hat wardrobe picker, and Evict button (`GameManager.evictNeighbor(id)`); Tab 2 ("DECORATE") with all 9 decor items and live updates; Red [X] close button unsubscribing all listeners.
+1. `src/ui/ResidentialInspectModal.ts` (via `ModalManager`): Inline floor rename button; Tab 1 ("NEIGHBORS") with species+hat sprite, Dream Job, skills, Couple/Roommates badge, compact 5-Hat wardrobe picker, and Move Out button (`GameManager.evictNeighbor(id)`); Tab 2 ("DECORATE") with all 9 decor items and live updates; Red [X] close button unsubscribing all listeners.
 1. Verify `npx tsc --noEmit`, test renaming/hats/decor, capture screenshot, and expose live preview.
 
 
@@ -245,7 +245,7 @@ Execute ONLY Step 7 right now.
 
 
 1. `src/floors/CommercialFloor.ts`: All 5 categories with preset commercial floor names (`"WHISKER CAFE"`, `"PAW LAUNDROMAT"`, `"KOI SPA"`, `"ACORN BOOKS"`, `"NEON ARCADE"`), renameable floor names, construction scaffolding + countdown + `HURRY` button (1–5 Crystals scaling) + elevator `-1 MIN!`; exact Tiny Death Star header (3 stock pips on left, localized `CLOSED`/`STOCK!` on right) and yellow right-side action button (`alert_excl.png` / `stock_box.png`); ambient customers buying stock when stocked; 3 worker slots unlocking Tiers 1–3; Dream Job 3.0x bonus (+2 Crystals first assignment); Couple 1.25x synergy.
-1. `src/ui/CommercialInspectModal.ts` (via `ModalManager`): Inline rename, 3 worker slots with unemployed picker highlighting skill/Dream Job/Couple matches, 3 stock tier cards with RESTOCK button, Floor Manager (15 Crystals) & AUTO-STOCK toggle (free with Level-10 worker).
+1. `src/ui/CommercialInspectModal.ts` (via `ModalManager`): Inline rename, 3 worker slots with On Break picker highlighting skill/Dream Job/Couple matches, 3 stock tier cards with RESTOCK button, Floor Manager (15 Crystals) & AUTO-STOCK toggle (free with Level-10 worker).
 1. Verify `npx tsc --noEmit`, test worker assignment & CLOSED/STOCK! states, capture screenshot, and expose live preview.
 
 
@@ -268,7 +268,7 @@ Execute ONLY Step 8 right now. All minigames take top Z-order, pause camera & ac
 
 Gate 8: Play-test Pour, Clean, and Sort on your phone preview, then commit and push to `main`.
 
-### Step 9A: 1:1 Canvas HUD, 5-Button Action Tray, VIP Powers, Seek-and-Find Bounties, Photo Mode & Tutorial
+### Step 9A: 1:1 Canvas HUD, 5-Button Action Tray, VIP Powers, Seek-and-Find Events, Photo Mode & Tutorial
 
 Mobile Attachments: 5888.png.
 
@@ -278,7 +278,7 @@ Execute ONLY Step 9A right now.
 
 1. `src/ui/HUDRenderer.ts`: Top bar (Population, `camera.png` Photo Mode button, Floor Count; double-tap pans to Arrivals), Upper-left Mayor Cat Mission Portrait, Bottom bar (Coins + `[+]`, Crystals + `[+]`, green `MENU`), Dynamic 5-button Action Tray at y = 334 (VIP, CLOSED alert, Construction, Restock, Elevator). Photo Mode hides HUD/buttons for 1 tap and exports a 4x PNG (`happy-high-rise-photo.png`).
 1. Wire VIP Powers in `ElevatorSystem.ts`: Big Spender (100% buyout of highest stocked tier), Level Mover (instant finish construction; fallback: instant 2.0x restock of empty tiers on built Commercial floor), Celebrity (converts one worker's Dream Job to that floor +2 Crystals).
-1. Seek-and-Find Bounties: Every 3–5 min (when >= 3 Neighbors), Mayor Cat offers "Find [Neighbor] for +1 Crystal!" (`magnifying_glass.png` badge); tapping them on their floor awards +1 Crystal.
+1. Seek-and-Find Events: Every 3–5 min (when >= 3 Neighbors), Mayor Cat cycles across 3 cozy themes — **Hide & Seek**, **Special Delivery**, and **TowerTalk Spotlight** — offering "{theme}: Find [Neighbor] for +1 Crystal!" (`magnifying_glass.png` badge); tapping them on their floor awards +1 Crystal.
 1. `src/ui/TutorialOverlay.ts`: Non-intrusive 3-step Mayor Cat banner for new saves (board passenger -> assign/restock -> ADD LEVEL) with instant SKIP button.
 1. Verify `npx tsc --noEmit`, test HUD, Photo Mode, and VIP drop, capture screenshot, and expose live preview.
 
@@ -325,7 +325,7 @@ Execute ONLY Step 10.5 right now.
 
 1. `src/ui/DevComboTracker.ts` inside Settings/MainMenuGrid (zero visible hints): Mayor Cat portrait in Settings header (tap 3x, <= 2s apart) -> Floor Count in persistent Top Utility Bar (tap 2x within 2.5s) -> press & hold `APP_VERSION` footer label for 2.0s (with full mobile touch/selection guards and silent reset on stray tap/cancel/leave/close). Also allow the Backquote (`) key strictly inside `if (import.meta.env.DEV)`.
 1. Move `Test Offline +2h` out of public Settings into `DevCheatModal.ts`.
-1. `src/ui/DevCheatModal.ts` (memory-only unlock): Economy (`+100K Coins`, `Coins x1,000`, `+100 Crystals`), Tower (`Finish All Construction`, `Restock All Shops 2.0x`, `Max Elevator Speed`, `Unlock All Decor & Hats`), Arrivals (`Summon Neighbor`, `Spawn Big Spender/Level Mover/Celebrity`, `Trigger Seek-and-Find Bounty`), Offline/Save (`Simulate Offline +2h/+8h`, 2-tap `Hard Reset Save`), conditional v1.1/v1.5 hooks only when present.
+1. `src/ui/DevCheatModal.ts` (memory-only unlock): Economy (`+100K Coins`, `Coins x1,000`, `+100 Crystals`), Tower (`Finish All Construction`, `Restock All Shops 2.0x`, `Max Elevator Speed`, `Unlock All Decor & Hats`), Arrivals (`Summon Neighbor`, `Spawn Big Spender/Level Mover/Celebrity`, `Trigger Seek-and-Find Event`), Offline/Save (`Simulate Offline +2h/+8h`, 2-tap `Hard Reset Save`), conditional v1.1/v1.5 hooks only when present.
 1. Verify `npx tsc --noEmit`, `npm run build`, test touch combo, capture screenshot, and expose live preview.
 
 
@@ -397,7 +397,7 @@ Execute ONLY Step 13B right now (NO naptime dreams, ZERO penalties when bubbles 
     - Orange ("REQUEST"): Snack/vibe request -> Coins + XP + 35% chance for +1 Crystal.
     - Blue ("FRIENDLY MEDIATION" — ZERO PENALTY): 2-choice cozy roommate patch-up -> 5-min HARMONY BOOST (+20% sales/stock value at both workplaces) + 1 Crystal + XP + TowerTalk post.
     - Pink ("TOWER-WIDE CRUSH"): Coach confession (Sweet/Goofy/Bold, odds boosted by Compatibility) -> forms Couple + News Flash + TowerTalk + one-tap "Move In Together" (moves into empty slot OR swaps with single roommate, skipping Step 6's 80/20 roll).
-1. Ensure `evictNeighbor(id)` clears bubbles referencing the evicted Neighbor. Wire `Spawn Problem Bubble (Orange/Blue/Pink)` into `DevCheatModal`.
+1. Ensure `evictNeighbor(id)` clears bubbles referencing the moved-out Neighbor. Wire `Spawn Problem Bubble (Orange/Blue/Pink)` into `DevCheatModal`.
 1. Verify `npx tsc --noEmit`, test Blue mediation and Pink crush, capture screenshot, and expose live preview.
 
 

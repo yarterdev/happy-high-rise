@@ -162,8 +162,6 @@ export class ElevatorSystem {
   private readonly downBtnRect: Rect = { x: 49, y: 289, w: 32, h: 32 };
   // Compact "LOBBY" button right beneath Up/Down panel (shown strictly while riding a VIP)
   private readonly returnLobbyRect: Rect = { x: 42, y: 331, w: 46, h: 24 };
-  // Compact Elevator Alert Action-Tray button (strictly inside left 36px column above bottom bar)
-  private readonly alertBtnRect: Rect = { x: 6, y: 332, w: 24, h: 24 };
 
   constructor(options: {
     assets: AssetLoader;
@@ -189,11 +187,6 @@ export class ElevatorSystem {
     // Seed 1 immediate regular passenger who walks straight into the open cab at Lobby
     this.spawnRegularPassenger(REGULAR_WAIT_LOCAL_X + 6);
     this.resetSpawnTimer();
-
-    // HUD layer: compact Elevator Alert Action-Tray button (reveals/toggles Up/Down overlay)
-    this.cleanups.push(
-      this.input.registerHitLayer("hud", (pt) => this.handleHudTap(pt)),
-    );
 
     // High-priority tap layer for boarding waiting VIPs, tapping cab, and tap-away dismissal
     this.cleanups.push(
@@ -322,6 +315,22 @@ export class ElevatorSystem {
       this.state === "riding" ||
       this.state === "settling"
     );
+  }
+
+  public canDriveFromHud(): boolean {
+    return this.canDriveActivePassenger();
+  }
+
+  public toggleControlsFromHud(): void {
+    if (!this.activePassenger || !this.canDriveActivePassenger()) return;
+    const nextOpen = !this.controlsOpen;
+    this.setControlsOpen(nextOpen);
+    if (nextOpen) {
+      const floorIdx = this.getNearestFloorIndex(this.cabWorldY);
+      this.camera.panToFloor(floorIdx);
+    }
+    AudioManager.getInstance().playTap();
+    AudioManager.getInstance().haptic(10);
   }
 
   public isControlsOpen(): boolean {
@@ -567,21 +576,6 @@ export class ElevatorSystem {
     }
   }
 
-  private handleHudTap(pt: LogicalPoint): boolean {
-    if (!this.activePassenger || !this.canDriveActivePassenger()) return false;
-    if (!pointInRect(pt, this.alertBtnRect)) return false;
-
-    const nextOpen = !this.controlsOpen;
-    this.setControlsOpen(nextOpen);
-    if (nextOpen) {
-      const floorIdx = this.getNearestFloorIndex(this.cabWorldY);
-      this.camera.panToFloor(floorIdx);
-    }
-    AudioManager.getInstance().playTap();
-    AudioManager.getInstance().haptic(10);
-    return true;
-  }
-
   /**
    * Resolves the VIP drop-off confirmation modal shown when a VIP stops on a floor >= 1.
    */
@@ -759,6 +753,74 @@ export class ElevatorSystem {
       worldSpace: true,
     });
 
+    // Execute VIP Powers on arrival (Step 9A)
+    if (passenger.isVip && passenger.vipType) {
+      const power = gm.applyVipPower(passenger.vipType, floorIndex);
+      if (power.kind === "big_spender") {
+        const extra = power.coinsEarned ?? 0;
+        if (extra > 0) {
+          this.spawnPopup({
+            kind: "text",
+            x: SHAFT_WIDTH + 96,
+            y: floorTopWorldY + 26,
+            text: `+${extra}`,
+            color: PALETTE.goldHighlight,
+            durationSec: 1.5,
+            worldSpace: true,
+          });
+        }
+        this.onToast?.(
+          power.tierName
+            ? t("vip.power.big_spender", { tier: power.tierName, coins: extra })
+            : t("vip.power.big_spender_empty", { coins: extra }),
+        );
+      } else if (power.kind === "level_mover") {
+        if (power.finishedConstruction) {
+          audio.playBuild();
+          this.spawnPopup({
+            kind: "text",
+            x: SHAFT_WIDTH + 90,
+            y: floorTopWorldY + 24,
+            text: "BUILT!",
+            color: PALETTE.emeraldButton,
+            durationSec: 1.5,
+            worldSpace: true,
+          });
+          this.onToast?.(t("vip.power.level_mover_build", { floor: power.floorName }));
+        } else if ((power.restockedCount ?? 0) > 0) {
+          audio.playPerfect();
+          this.spawnPopup({
+            kind: "text",
+            x: SHAFT_WIDTH + 90,
+            y: floorTopWorldY + 24,
+            text: `2.0x x${power.restockedCount}`,
+            color: PALETTE.goldHighlight,
+            durationSec: 1.5,
+            worldSpace: true,
+          });
+          this.onToast?.(t("vip.power.level_mover_stock", { count: power.restockedCount ?? 0 }));
+        } else {
+          this.onToast?.(t("vip.power.level_mover_none", { floor: power.floorName }));
+        }
+      } else if (power.kind === "celebrity") {
+        if (power.convertedNeighborName && (power.crystalsAwarded ?? 0) > 0) {
+          audio.playPerfect();
+          this.spawnPopup({
+            kind: "text",
+            x: SHAFT_WIDTH + 90,
+            y: floorTopWorldY + 24,
+            text: "+2C DREAM!",
+            color: PALETTE.cyanBevel,
+            durationSec: 1.5,
+            worldSpace: true,
+          });
+          this.onToast?.(t("vip.power.celebrity", { name: power.convertedNeighborName }));
+        } else {
+          this.onToast?.(t("vip.power.celebrity_none", { floor: power.floorName }));
+        }
+      }
+    }
+
     // Reduce active construction timer by 60s ("-1 MIN!")
     const reduced = gm.applyElevatorTimerReduction(floorIndex, 60);
     if (reduced > 0) {
@@ -803,6 +865,7 @@ export class ElevatorSystem {
     this.touchDir = 0;
     this.keysHeld.clear();
     this.camera.setScrollLocked(false);
+    gm.evaluateTutorialProgress();
     this.state = "returning_wait";
     this.returnWaitSec = RETURN_DELAY_SEC;
   }
@@ -1307,43 +1370,11 @@ export class ElevatorSystem {
   }
 
   /**
-   * Compact Action-Tray Elevator Alert button (bottom-left above the bottom HUD bar).
-   * Shown whenever a passenger is aboard and waiting to ride; tapping toggles Up/Down controls.
+   * Action-Tray Elevator Alert button is rendered by HUDRenderer at y = 334 (Step 9A).
+   * Kept as a no-op stub for compatibility with external callers.
    */
-  public renderAlertButton(ctx: CanvasRenderingContext2D): void {
-    if (!this.activePassenger || !this.canDriveActivePassenger()) return;
-
-    const r = this.alertBtnRect;
-    const reducedMotion = this.getReducedMotion();
-    const bob =
-      !this.controlsOpen && !reducedMotion && Math.sin(this.pulseTimeSec * 5.0) > 0.3 ? -1 : 0;
-    const by = Math.round(r.y + bob);
-
-    this.assets.drawNineSlice(
-      ctx,
-      this.controlsOpen ? "btn_gold_frame" : "btn_yellow_action",
-      r.x,
-      by,
-      r.w,
-      r.h,
-      4,
-    );
-    this.assets.drawSprite(ctx, "elev_arrows", r.x + 6, by + 6, 12, 12);
-
-    // Tiny micro target badge on top-right corner ("1", "2", or "VIP")
-    const badge = this.activePassenger.isVip ? "V" : String(this.activePassenger.targetFloor ?? 1);
-    const bw = Math.max(9, this.assets.measurePixelText(badge) + 4);
-    const bh = 9;
-    const bx = Math.round(r.x + r.w - bw + 3);
-    const badgeY = Math.round(by - 4);
-    ctx.fillStyle = PALETTE.inkOutline;
-    ctx.fillRect(bx, badgeY, bw, bh);
-    ctx.fillStyle = this.activePassenger.isVip ? PALETTE.goldHighlight : "#fff6e5";
-    ctx.fillRect(bx + 1, badgeY + 1, bw - 2, bh - 2);
-    this.assets.drawPixelText(ctx, badge, bx + bw / 2, badgeY + bh / 2, PALETTE.inkOutline, {
-      align: "center",
-      baseline: "middle",
-    });
+  public renderAlertButton(_ctx: CanvasRenderingContext2D): void {
+    // Owned by HUDRenderer.render()
   }
 
   private renderPassengerBubble(

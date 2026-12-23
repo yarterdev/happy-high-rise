@@ -14,7 +14,7 @@ export const es: Record<LocaleKey, string> = {
   "hud.one_min": "-1 MIN!",
   "hud.vip": "VIP",
   "hud.arrivals": "LLEGADAS",
-  "hud.cargo_bay": "ALMACÉN",
+  "hud.cargo_bay": "BODEGA ACOGEDORA",
 
   // Menú principal
   "menu.neighbors": "Vecinos",
@@ -44,18 +44,18 @@ export const es: Record<LocaleKey, string> = {
   "tab.decorate": "DECORAR",
   "neighbor.roommates": "COMPAÑEROS",
   "neighbor.couple": "PAREJA",
-  "neighbor.unemployed": "Sin trabajo",
+  "neighbor.unemployed": "En descanso",
   "neighbor.dream_job": "Empleo soñado",
-  "neighbor.evict": "Desalojar",
+  "neighbor.evict": "Mudarse",
   "neighbor.rename": "Renombrar",
   "shop.restock": "REPONER",
   "shop.auto_stock": "AUTO-STOCK",
   "shop.manager": "Gerente",
 
   // Tutorial
-  "tut.step0": "¡Toca a un Vecino en Llegadas y usa el ascensor!",
-  "tut.step1": "Visita Whisker Cafe para contratar o reponer stock.",
-  "tut.step2": "¡Toca NUEVO PISO para construir otro nivel!",
+  "tut.step0": "¡Usa el ascensor y lleva a un Vecino!",
+  "tut.step1": "¡Contrata o repón stock en Whisker Cafe!",
+  "tut.step2": "¡Toca NUEVO PISO para crecer!",
   "tut.skip": "SALTAR",
 
   // Ajustes
@@ -103,7 +103,7 @@ export const es: Record<LocaleKey, string> = {
   // TowerTalk
   "towertalk.title": "TowerTalk",
   "towertalk.welcome": "¡Bienvenido a Happy High-Rise! Hay café caliente en Whisker Cafe.",
-  "towertalk.evicted": "{name} hizo sus maletas y se despidió.",
+  "towertalk.evicted": "{name} se mudó a un nuevo pueblo y se despidió con cariño.",
   "towertalk.floor_built": "¡{floor} ya está abierto!",
   "towertalk.new_neighbor": "¡{name} se mudó a {floor}!",
 
@@ -115,8 +115,11 @@ export const es: Record<LocaleKey, string> = {
   "offline.body": "¡Mira! Mientras no estabas, Happy High-Rise ganó... {amount} Monedas",
   "offline.continue": "CONTINUAR",
 
-  // Recompensa
-  "bounty.find": "¡Encuentra a {name} por +{crystals} Cristal!",
+  // Eventos de búsqueda
+  "bounty.theme.hide_and_seek": "Escondite",
+  "bounty.theme.special_delivery": "Entrega especial",
+  "bounty.theme.towertalk_spotlight": "Enfoque TowerTalk",
+  "bounty.find": "{theme}: ¡Encuentra a {name} por +{crystals} Cristal!",
 
   // Modal nuevo piso
   "build.title": "NUEVO PISO",
@@ -157,7 +160,7 @@ export const es: Record<LocaleKey, string> = {
   "res.save": "Guardar",
   "res.cancel": "Cancelar",
   "res.rename_placeholder": "Nombre del piso",
-  "res.confirm_evict": "¿Seguro?",
+  "res.confirm_evict": "¿Ayudar a {name} a mudarse a otro pueblo?",
   "res.wardrobe": "Sombreros",
   "res.skills": "Habilidades",
   "res.single": "SOLTERO",
@@ -190,9 +193,9 @@ export const es: Record<LocaleKey, string> = {
   "com.workers": "Personal (Desbloquea Niveles 1-3)",
   "com.slot": "Puesto {slot}",
   "com.hire": "Contratar",
-  "com.unassign": "Quitar",
-  "com.pick_worker": "Elige un Vecino sin trabajo:",
-  "com.no_unemployed": "Sin Vecinos libres. ¡Usa el ascensor!",
+  "com.unassign": "Cambiar turno",
+  "com.pick_worker": "Elige un Vecino en descanso:",
+  "com.no_unemployed": "Sin Vecinos en descanso. ¡Usa el ascensor!",
   "com.dream_match": "SOÑADO +2C",
   "com.dream_active": "SOÑADO x3",
   "com.couple_bonus": "PAREJA x1.25",
@@ -224,6 +227,28 @@ export const es: Record<LocaleKey, string> = {
   "mg.sort_perfect": "¡SÚPER STOCK! ¡VALOR 2.0x!",
   "mg.time_up": "¡TIEMPO! 1.0x",
   "mg.auto_stocked": "¡AUTO-STOCK!",
+
+  // Paso 9A HUD, Foto, VIPs, Búsqueda y Tutorial
+  "hud.photo_saved": "¡Foto guardada! (PNG 4x)",
+  "hud.photo_hint": "Toca para tomar foto",
+  "hud.menu_soon": "¡El menú abre en el Paso 9B!",
+  "hud.store_soon": "¡La tienda abre en el Paso 9B!",
+  "hud.arrivals_pan": "Recepción",
+  "hud.mission_ready": "¡Misión lista!",
+  "hud.tray_vip": "VIP",
+  "hud.tray_alert": "CERRADO",
+  "hud.tray_build": "OBRA",
+  "hud.tray_stock": "STOCK",
+  "hud.tray_elev": "ASC.",
+  "vip.power.big_spender": "¡Magnate compró {tier} (+{coins}c)!",
+  "vip.power.big_spender_empty": "¡Magnate dejó +{coins}c!",
+  "vip.power.level_mover_build": "¡Constructor terminó {floor}!",
+  "vip.power.level_mover_stock": "¡Constructor llenó {count} a 2.0x!",
+  "vip.power.level_mover_none": "¡Constructor visitó {floor}!",
+  "vip.power.celebrity": "¡{name} logró empleo soñado! +2C",
+  "vip.power.celebrity_none": "¡Estrella visitó {floor}!",
+  "bounty.offer": "{theme}: ¡Busca a {name} por +1 Cristal!",
+  "bounty.claimed": "{theme}: ¡Encontraste a {name}! +1 Cristal!",
 
   // Estado
   "status.ok": "OK",

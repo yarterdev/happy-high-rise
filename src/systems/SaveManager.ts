@@ -4,6 +4,7 @@ import {
   ALL_DECOR,
   ALL_HATS,
   createStarterAchievements,
+  pickRandomSublevelName,
   type SaveState,
   type UserSettings,
 } from "../models/GameTypes";
@@ -53,6 +54,17 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
   }
 
   const base = createDefaultState();
+  const migratedFloors = (src.floors as SaveState["floors"]).map((floor) => {
+    if (
+      floor &&
+      (floor.floorIndex === -1 || floor.type === "cargo_bay") &&
+      typeof floor.name === "string" &&
+      floor.name.trim().toUpperCase() === "CARGO BAY"
+    ) {
+      return { ...floor, name: pickRandomSublevelName() };
+    }
+    return floor;
+  });
   const coins = BigNumber.fromJSON(src.coins ?? base.coins);
   const totalCoins = BigNumber.fromJSON(src.totalCoinsEarned ?? coins.toJSON());
 
@@ -106,7 +118,7 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
         : 0,
     unlockedHats: unlockedHats.length > 0 ? unlockedHats : base.unlockedHats,
     unlockedDecor,
-    floors: src.floors as SaveState["floors"],
+    floors: migratedFloors,
     neighbors: src.neighbors as SaveState["neighbors"],
     settings: sanitizeSettings(src.settings),
     missions: Array.isArray(src.missions) ? (src.missions as SaveState["missions"]) : base.missions,

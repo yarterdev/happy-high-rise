@@ -4,6 +4,8 @@ import {
   ALL_HATS,
   ALL_SPECIES,
   createStarterAchievements,
+  pickRandomSublevelName,
+  SEEK_EVENT_THEMES,
   type AchievementData,
   type CommercialCategory,
   type DecorId,
@@ -12,6 +14,7 @@ import {
   type HatId,
   type NeighborData,
   type SaveState,
+  type SeekEventTheme,
   type SpeciesId,
   type TowerTalkPost,
   type UserSettings,
@@ -92,7 +95,7 @@ export function createStarterState(): SaveState {
       id: "floor_cargo_bay",
       floorIndex: -1,
       type: "cargo_bay",
-      name: "CARGO BAY",
+      name: pickRandomSublevelName(),
       spriteKey: "floor_cargo_bay",
       residentIds: [],
       workerIds: [null, null, null],
@@ -420,7 +423,7 @@ export class GameManager {
    * - Removes from home floor residentIds
    * - Clears work floor workerIds slot
    * - Resets partner's relationshipStatus & partnerId
-   * - Clears active Seek-and-Find bounty if targeting this Neighbor
+   * - Clears active Seek-and-Find event if targeting this Neighbor
    * - Recalculates coupleBonusActive on affected floors
    */
   public evictNeighbor(neighborId: string): boolean {
@@ -453,7 +456,7 @@ export class GameManager {
       }
     }
 
-    // 4. Clear active bounty if targeting evicted Neighbor
+    // 4. Clear active Seek-and-Find event if targeting moved-out Neighbor
     if (this.state.seekBounty.active && this.state.seekBounty.targetNeighborId === neighborId) {
       this.state.seekBounty.active = false;
       this.state.seekBounty.targetNeighborId = null;
@@ -1304,5 +1307,220 @@ export class GameManager {
     );
     this.addCoins(coinsEarned);
     return { coinsEarned, tier: chosen.tier };
+  }
+
+  /**
+   * Executes a VIP power on `floorIndex` (Step 9A):
+   * - big_spender: 100% buyout of highest unlocked stocked tier
+   * - level_mover: instant finish construction; fallback: instant 2.0x restock of unlocked empty tiers
+   * - celebrity: converts one worker's Dream Job to that floor + awards +2 Crystals
+   */
+  public applyVipPower(
+    vipType: "big_spender" | "level_mover" | "celebrity",
+    floorIndex: number,
+  ): {
+    kind: "big_spender" | "level_mover" | "celebrity";
+    coinsEarned?: number;
+    tierName?: string;
+    finishedConstruction?: boolean;
+    restockedCount?: number;
+    convertedNeighborName?: string;
+    crystalsAwarded?: number;
+    floorName: string;
+  } {
+    const floor = this.getFloor(floorIndex);
+    const floorName = floor?.name ?? `Floor ${floorIndex}`;
+    if (!floor) {
+      return { kind: vipType, floorName };
+    }
+
+    if (vipType === "big_spender") {
+      if (this.isCommercialFloor(floor) && floor.constructionRemainingSec <= 0) {
+        const cat = floor.type as CommercialCategory;
+        const stocked = [...floor.stockTiers]
+          .filter((st, idx) => st.currentQuantity > 0 && this.isTierUnlocked(floor, idx as 0 | 1 | 2))
+          .sort((a, b) => b.tier - a.tier);
+        if (stocked.length > 0) {
+          const best = stocked[0];
+          const workerId = floor.workerIds[best.tier - 1];
+          const worker = workerId ? this.getNeighbor(workerId) : undefined;
+          const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
+          const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
+          const coupleFactor = floor.coupleBonusActive ? 1.25 : 1.0;
+          const levelFactor = 1 + (floor.level - 1) * 0.2;
+          const qty = best.currentQuantity;
+          const coinsEarned = Math.max(
+            10,
+            Math.round(qty * best.unitValue * best.qualityMultiplier * skillFactor * dreamFactor * coupleFactor * levelFactor),
+          );
+          best.currentQuantity = 0;
+          this.addCoins(coinsEarned);
+          this.emit("stateChanged", this.state);
+          this.saveManager.saveNow();
+          return { kind: vipType, coinsEarned, tierName: best.name, floorName };
+        }
+      }
+      const fallbackCoins = 120 + floorIndex * 35;
+      this.addCoins(fallbackCoins);
+      return { kind: vipType, coinsEarned: fallbackCoins, floorName };
+    }
+
+    if (vipType === "level_mover") {
+      if (floor.constructionRemainingSec > 0) {
+        floor.constructionRemainingSec = 0;
+        this.addTowerTalkPost({
+          id: `post_vip_build_${floor.floorIndex}_${Date.now()}`,
+          authorName: "Mayor Cat",
+          authorSpecies: "mayor_cat",
+          textKey: "towertalk.floor_built",
+          params: { floor: floor.name },
+          timestampMs: Date.now(),
+          read: false,
+          floorIndex: floor.floorIndex,
+        });
+        this.checkAchievements();
+        this.emit("floorCompleted", floor);
+        this.emit("stateChanged", this.state);
+        this.saveManager.saveNow();
+        return { kind: vipType, finishedConstruction: true, floorName };
+      }
+
+      if (this.isCommercialFloor(floor)) {
+        let restockedCount = 0;
+        for (let i = 0; i < floor.stockTiers.length; i++) {
+          const st = floor.stockTiers[i];
+          if (!this.isTierUnlocked(floor, i as 0 | 1 | 2)) continue;
+          if (st.currentQuantity > 0 && !st.restocking) continue;
+          st.currentQuantity = st.maxQuantity;
+          st.qualityMultiplier = 2.0;
+          st.restocking = false;
+          st.restockRemainingSec = 0;
+          restockedCount += 1;
+        }
+        if (restockedCount > 0) {
+          this.emit("stateChanged", this.state);
+          this.saveManager.saveNow();
+        }
+        return { kind: vipType, finishedConstruction: false, restockedCount, floorName };
+      }
+
+      return { kind: vipType, finishedConstruction: false, restockedCount: 0, floorName };
+    }
+
+    // celebrity: converts one worker's Dream Job to this floor + awards +2 Crystals
+    if (this.isCommercialFloor(floor) && floor.constructionRemainingSec <= 0) {
+      const assignedIds = floor.workerIds.filter((id): id is string => id !== null);
+      const workers = assignedIds
+        .map((id) => this.getNeighbor(id))
+        .filter((n): n is NeighborData => Boolean(n));
+      const candidate = workers.find((w) => w.dreamJobFloorId !== floor.id) ?? workers[0];
+      if (candidate) {
+        candidate.dreamJobFloorId = floor.id;
+        candidate.dreamJobActive = true;
+        candidate.dreamJobRewarded = true;
+        this.state.crystals += 2;
+        this.emit("crystalsChanged", this.state.crystals);
+        this.checkAchievements();
+        this.emit("stateChanged", this.state);
+        this.saveManager.saveNow();
+        return {
+          kind: vipType,
+          convertedNeighborName: candidate.name,
+          crystalsAwarded: 2,
+          floorName,
+        };
+      }
+    }
+    return { kind: vipType, crystalsAwarded: 0, floorName };
+  }
+
+  private seekThemeCursor = 0;
+
+  public getSeekEventTheme(): SeekEventTheme {
+    return this.state.seekBounty.theme ?? SEEK_EVENT_THEMES[0];
+  }
+
+  /**
+   * Starts a Seek-and-Find event (cycling Hide & Seek, Special Delivery, TowerTalk Spotlight)
+   * when >= 3 Neighbors exist.
+   */
+  public startSeekBounty(forcedNeighborId?: string): NeighborData | null {
+    if (this.state.neighbors.length < 3 && !forcedNeighborId) return null;
+    const pool = this.state.neighbors.filter((n) => {
+      const displayFloor =
+        n.workFloorIndex !== null && (this.getFloor(n.workFloorIndex)?.constructionRemainingSec ?? 1) <= 0
+          ? n.workFloorIndex
+          : n.homeFloorIndex;
+      const f = this.getFloor(displayFloor);
+      return Boolean(f && f.constructionRemainingSec <= 0);
+    });
+    if (pool.length === 0) return null;
+    const target =
+      (forcedNeighborId ? pool.find((n) => n.id === forcedNeighborId) : undefined) ??
+      pool[Math.floor(Math.random() * pool.length)];
+
+    const theme = SEEK_EVENT_THEMES[this.seekThemeCursor % SEEK_EVENT_THEMES.length];
+    this.seekThemeCursor += 1;
+
+    this.state.seekBounty = {
+      active: true,
+      targetNeighborId: target.id,
+      rewardCrystals: 1,
+      expiresAtMs: Date.now() + 180_000,
+      theme,
+    };
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return target;
+  }
+
+  public getActiveBountyTarget(): NeighborData | null {
+    const b = this.state.seekBounty;
+    if (!b.active || !b.targetNeighborId) return null;
+    if (b.expiresAtMs > 0 && Date.now() > b.expiresAtMs) {
+      b.active = false;
+      b.targetNeighborId = null;
+      this.emit("stateChanged", this.state);
+      return null;
+    }
+    return this.getNeighbor(b.targetNeighborId) ?? null;
+  }
+
+  public claimSeekBounty(neighborId: string): NeighborData | null {
+    const b = this.state.seekBounty;
+    if (!b.active || b.targetNeighborId !== neighborId) return null;
+    const target = this.getNeighbor(neighborId);
+    const reward = Math.max(1, b.rewardCrystals);
+    b.active = false;
+    b.targetNeighborId = null;
+    b.expiresAtMs = 0;
+    this.state.crystals += reward;
+    this.emit("crystalsChanged", this.state.crystals);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return target ?? null;
+  }
+
+  public setTutorialStep(step: number): void {
+    const next = Math.max(0, Math.min(3, Math.floor(step)));
+    if (this.state.tutorialStep === next) return;
+    this.state.tutorialStep = next;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+  }
+
+  public evaluateTutorialProgress(): void {
+    if (this.state.tutorialStep >= 3) return;
+    if (this.state.tutorialStep === 0 && this.state.elevatorDeliveries >= 1) {
+      this.setTutorialStep(1);
+    } else if (
+      this.state.tutorialStep === 1 &&
+      (this.state.minigamesCompleted >= 1 ||
+        this.state.neighbors.filter((n) => n.workFloorIndex !== null).length >= 2)
+    ) {
+      this.setTutorialStep(2);
+    } else if (this.state.tutorialStep === 2 && this.getBuiltFloorCount() >= 3) {
+      this.setTutorialStep(3);
+    }
   }
 }

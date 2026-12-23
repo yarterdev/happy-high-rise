@@ -12,7 +12,7 @@ export const en = {
   "hud.one_min": "-1 MIN!",
   "hud.vip": "VIP",
   "hud.arrivals": "ARRIVALS",
-  "hud.cargo_bay": "CARGO BAY",
+  "hud.cargo_bay": "COZY CELLAR",
 
   // Menu Tiles
   "menu.neighbors": "Neighbors",
@@ -42,18 +42,18 @@ export const en = {
   "tab.decorate": "DECORATE",
   "neighbor.roommates": "ROOMMATES",
   "neighbor.couple": "COUPLE",
-  "neighbor.unemployed": "Unemployed",
+  "neighbor.unemployed": "On Break",
   "neighbor.dream_job": "Dream Job",
-  "neighbor.evict": "Evict",
+  "neighbor.evict": "Move Out",
   "neighbor.rename": "Rename",
   "shop.restock": "RESTOCK",
   "shop.auto_stock": "AUTO-STOCK",
   "shop.manager": "Floor Manager",
 
   // Tutorial
-  "tut.step0": "Tap a waiting Neighbor at Arrivals and ride the elevator!",
-  "tut.step1": "Visit Whisker Cafe to hire a Neighbor or restock a tier.",
-  "tut.step2": "Tap ADD LEVEL to build a cozy new floor!",
+  "tut.step0": "Tap the lift button & deliver a Neighbor!",
+  "tut.step1": "Hire staff or restock Whisker Cafe!",
+  "tut.step2": "Tap ADD LEVEL to build a new floor!",
   "tut.skip": "SKIP",
 
   // Settings
@@ -101,7 +101,7 @@ export const en = {
   // TowerTalk
   "towertalk.title": "TowerTalk",
   "towertalk.welcome": "Welcome to Happy High-Rise! Coffee is warm at Whisker Cafe.",
-  "towertalk.evicted": "{name} packed their bags and waved goodbye.",
+  "towertalk.evicted": "{name} moved to a cozy new town and waved goodbye.",
   "towertalk.floor_built": "{floor} is open for cozy visits!",
   "towertalk.new_neighbor": "{name} just moved into {floor}!",
 
@@ -113,8 +113,11 @@ export const en = {
   "offline.body": "Behold! While you were away, Happy High-Rise earned... {amount} Coins",
   "offline.continue": "CONTINUE",
 
-  // Bounty
-  "bounty.find": "Find {name} for +{crystals} Crystal!",
+  // Seek-and-Find Events
+  "bounty.theme.hide_and_seek": "Hide & Seek",
+  "bounty.theme.special_delivery": "Special Delivery",
+  "bounty.theme.towertalk_spotlight": "TowerTalk Spotlight",
+  "bounty.find": "{theme}: Find {name} for +{crystals} Crystal!",
 
   // Add Level modal
   "build.title": "ADD LEVEL",
@@ -155,7 +158,7 @@ export const en = {
   "res.save": "Save",
   "res.cancel": "Cancel",
   "res.rename_placeholder": "Floor name",
-  "res.confirm_evict": "Confirm?",
+  "res.confirm_evict": "Help {name} move to a new town?",
   "res.wardrobe": "Wardrobe",
   "res.skills": "Skills",
   "res.single": "SINGLE",
@@ -188,9 +191,9 @@ export const en = {
   "com.workers": "Staff (Unlocks Tiers 1-3)",
   "com.slot": "Slot {slot}",
   "com.hire": "Hire",
-  "com.unassign": "Remove",
-  "com.pick_worker": "Pick an unemployed Neighbor:",
-  "com.no_unemployed": "No unemployed Neighbors yet. Ride the elevator!",
+  "com.unassign": "Switch Shifts",
+  "com.pick_worker": "Pick a Neighbor on break:",
+  "com.no_unemployed": "No Neighbors on break yet. Ride the elevator!",
   "com.dream_match": "DREAM +2C",
   "com.dream_active": "DREAM x3",
   "com.couple_bonus": "COUPLE x1.25",
@@ -222,6 +225,28 @@ export const en = {
   "mg.sort_perfect": "SUPER STOCK! 2.0x VALUE!",
   "mg.time_up": "TIME UP! 1.0x",
   "mg.auto_stocked": "AUTO-STOCKED!",
+
+  // Step 9A HUD, Photo Mode, VIP Powers, Seek-and-Find Events & Tutorial
+  "hud.photo_saved": "Photo saved! (4x PNG)",
+  "hud.photo_hint": "Tap anywhere to snap photo",
+  "hud.menu_soon": "Menu opens in Step 9B!",
+  "hud.store_soon": "Store opens in Step 9B!",
+  "hud.arrivals_pan": "Arrivals Lobby",
+  "hud.mission_ready": "Mission complete!",
+  "hud.tray_vip": "VIP",
+  "hud.tray_alert": "CLOSED",
+  "hud.tray_build": "BUILD",
+  "hud.tray_stock": "STOCK",
+  "hud.tray_elev": "LIFT",
+  "vip.power.big_spender": "Big Spender bought out {tier} (+{coins}c)!",
+  "vip.power.big_spender_empty": "Big Spender tipped +{coins}c!",
+  "vip.power.level_mover_build": "Level Mover finished {floor}!",
+  "vip.power.level_mover_stock": "Level Mover stocked {count}x at 2.0x!",
+  "vip.power.level_mover_none": "Level Mover visited {floor}!",
+  "vip.power.celebrity": "{name} got Dream Job! +2 Crystals",
+  "vip.power.celebrity_none": "Celebrity visited {floor}!",
+  "bounty.offer": "{theme}: Find {name} for +1 Crystal!",
+  "bounty.claimed": "{theme}: Found {name}! +1 Crystal!",
 
   // Status
   "status.ok": "OK",

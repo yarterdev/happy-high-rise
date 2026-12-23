@@ -14,7 +14,7 @@ export const fr: Record<LocaleKey, string> = {
   "hud.one_min": "-1 MIN !",
   "hud.vip": "VIP",
   "hud.arrivals": "ARRIVÉES",
-  "hud.cargo_bay": "RÉSERVE",
+  "hud.cargo_bay": "CAVE DOUILLETTE",
 
   // Menu principal
   "menu.neighbors": "Voisins",
@@ -44,18 +44,18 @@ export const fr: Record<LocaleKey, string> = {
   "tab.decorate": "DÉCORER",
   "neighbor.roommates": "COLOCATAIRES",
   "neighbor.couple": "COUPLE",
-  "neighbor.unemployed": "Disponible",
+  "neighbor.unemployed": "En pause",
   "neighbor.dream_job": "Métier rêvé",
-  "neighbor.evict": "Renvoyer",
+  "neighbor.evict": "Déménager",
   "neighbor.rename": "Renommer",
   "shop.restock": "REMPLIR",
   "shop.auto_stock": "AUTO-STOCK",
   "shop.manager": "Gérant",
 
   // Tutoriel
-  "tut.step0": "Touchez un Voisin aux Arrivées et prenez l'ascenseur !",
-  "tut.step1": "Visitez Whisker Cafe pour embaucher ou réapprovisionner.",
-  "tut.step2": "Touchez NOUVEL ÉTAGE pour agrandir votre tour !",
+  "tut.step0": "Prenez l'ascenseur avec un Voisin !",
+  "tut.step1": "Embauchez ou remplissez Whisker Cafe !",
+  "tut.step2": "Touchez NOUVEL ÉTAGE !",
   "tut.skip": "PASSER",
 
   // Réglages
@@ -103,7 +103,7 @@ export const fr: Record<LocaleKey, string> = {
   // TowerTalk
   "towertalk.title": "TowerTalk",
   "towertalk.welcome": "Bienvenue à Happy High-Rise ! Le café est chaud au Whisker Cafe.",
-  "towertalk.evicted": "{name} a fait ses valises et vous salue.",
+  "towertalk.evicted": "{name} a déménagé dans une nouvelle ville et vous salue.",
   "towertalk.floor_built": "{floor} ouvre ses portes !",
   "towertalk.new_neighbor": "{name} emménage à {floor} !",
 
@@ -115,8 +115,11 @@ export const fr: Record<LocaleKey, string> = {
   "offline.body": "Pendant votre absence, Happy High-Rise a gagné... {amount} Pièces",
   "offline.continue": "CONTINUER",
 
-  // Chasse
-  "bounty.find": "Trouvez {name} pour +{crystals} Cristal !",
+  // Événements de recherche
+  "bounty.theme.hide_and_seek": "Cache-cache",
+  "bounty.theme.special_delivery": "Livraison spéciale",
+  "bounty.theme.towertalk_spotlight": "À la une TowerTalk",
+  "bounty.find": "{theme} : Trouvez {name} pour +{crystals} Cristal !",
 
   // Fenêtre nouvel étage
   "build.title": "NOUVEL ÉTAGE",
@@ -157,7 +160,7 @@ export const fr: Record<LocaleKey, string> = {
   "res.save": "OK",
   "res.cancel": "Annuler",
   "res.rename_placeholder": "Nom de l'étage",
-  "res.confirm_evict": "Confirmer ?",
+  "res.confirm_evict": "Aider {name} à déménager dans une autre ville ?",
   "res.wardrobe": "Chapeaux",
   "res.skills": "Talents",
   "res.single": "CÉLIB.",
@@ -190,9 +193,9 @@ export const fr: Record<LocaleKey, string> = {
   "com.workers": "Équipe (Débloque Niveaux 1-3)",
   "com.slot": "Poste {slot}",
   "com.hire": "Embaucher",
-  "com.unassign": "Retirer",
-  "com.pick_worker": "Choisir un Voisin disponible :",
-  "com.no_unemployed": "Aucun Voisin libre. Prenez l'ascenseur !",
+  "com.unassign": "Changer de poste",
+  "com.pick_worker": "Choisir un Voisin en pause :",
+  "com.no_unemployed": "Aucun Voisin en pause. Prenez l'ascenseur !",
   "com.dream_match": "RÊVÉ +2C",
   "com.dream_active": "RÊVÉ x3",
   "com.couple_bonus": "COUPLE x1.25",
@@ -224,6 +227,28 @@ export const fr: Record<LocaleKey, string> = {
   "mg.sort_perfect": "SUPER STOCK ! VALEUR 2.0x !",
   "mg.time_up": "TEMPS ÉCOULÉ ! 1.0x",
   "mg.auto_stocked": "AUTO-STOCK !",
+
+  // Étape 9A HUD, Photo, VIPs, Événements de recherche & Tutoriel
+  "hud.photo_saved": "Photo enregistrée ! (PNG 4x)",
+  "hud.photo_hint": "Touchez pour capturer",
+  "hud.menu_soon": "Menu dispo à l'étape 9B !",
+  "hud.store_soon": "Boutique dispo à l'étape 9B !",
+  "hud.arrivals_pan": "Accueil",
+  "hud.mission_ready": "Mission prête !",
+  "hud.tray_vip": "VIP",
+  "hud.tray_alert": "FERMÉ",
+  "hud.tray_build": "TRAVAUX",
+  "hud.tray_stock": "STOCK",
+  "hud.tray_elev": "ASC.",
+  "vip.power.big_spender": "Riche a acheté {tier} (+{coins}c) !",
+  "vip.power.big_spender_empty": "Riche a donné +{coins}c !",
+  "vip.power.level_mover_build": "Bâtisseur a fini {floor} !",
+  "vip.power.level_mover_stock": "Bâtisseur a rempli {count} à 2.0x !",
+  "vip.power.level_mover_none": "Bâtisseur a visité {floor} !",
+  "vip.power.celebrity": "{name} a son métier rêvé ! +2C",
+  "vip.power.celebrity_none": "Célébrité a visité {floor} !",
+  "bounty.offer": "{theme} : Trouvez {name} pour +1 Cristal !",
+  "bounty.claimed": "{theme} : {name} trouvé ! +1 Cristal !",
 
   // État
   "status.ok": "OK",

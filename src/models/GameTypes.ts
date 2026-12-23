@@ -146,11 +146,30 @@ export interface DailyLoginState {
   streakDay: number; // 1..7
 }
 
+export type SeekEventTheme = "hide_and_seek" | "special_delivery" | "towertalk_spotlight";
+
+export const SEEK_EVENT_THEMES: readonly SeekEventTheme[] = [
+  "hide_and_seek",
+  "special_delivery",
+  "towertalk_spotlight",
+] as const;
+
+export const SUBLEVEL_NAMES: readonly string[] = [
+  "COZY CELLAR",
+  "PANTRY VAULT",
+  "CRAFT WORKSHOP",
+] as const;
+
+export function pickRandomSublevelName(): string {
+  return SUBLEVEL_NAMES[Math.floor(Math.random() * SUBLEVEL_NAMES.length)];
+}
+
 export interface SeekBountyData {
   active: boolean;
   targetNeighborId: string | null;
   rewardCrystals: number;
   expiresAtMs: number;
+  theme?: SeekEventTheme;
 }
 
 export interface TowerTalkPost {
