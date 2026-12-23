@@ -1,0 +1,309 @@
+import type { BigNumberJSON } from "./BigNumber";
+import type { SupportedLanguage } from "../systems/I18n";
+
+export type SpeciesId =
+  | "cat_orange"
+  | "shiba"
+  | "frog_green"
+  | "bear_brown"
+  | "fox_red"
+  | "penguin"
+  | "capybara"
+  | "rabbit_cream"
+  | "otter"
+  | "red_panda"
+  | "owl"
+  | "axolotl_pink";
+
+export type VipType = "big_spender" | "level_mover" | "celebrity";
+
+export type HatId = "none" | "hat_chef" | "hat_beanie" | "hat_leaf" | "hat_crown" | "hat_beret";
+
+export type DecorSlot = "wall" | "floor" | "accent";
+
+export type DecorId =
+  | "poster_retro"
+  | "wall_clock"
+  | "hanging_vines"
+  | "double_bed"
+  | "tatami_futon"
+  | "woven_rug"
+  | "floor_lamp"
+  | "monstera_plant"
+  | "record_player";
+
+export type CommercialCategory =
+  | "food"
+  | "service"
+  | "recreation"
+  | "retail"
+  | "entertainment";
+
+export type FloorType = "cargo_bay" | "lobby" | "residential" | CommercialCategory;
+
+export type RelationshipStatus = "single" | "roommates" | "couple";
+
+export interface NeighborData {
+  id: string;
+  name: string;
+  species: SpeciesId;
+  hatId: HatId;
+  homeFloorIndex: number;
+  workFloorIndex: number | null;
+  workSlotIndex: number | null;
+  dreamJobFloorId: string;
+  dreamJobActive: boolean;
+  relationshipStatus: RelationshipStatus;
+  partnerId: string | null;
+  skills: Record<CommercialCategory, number>;
+}
+
+export interface StockTierData {
+  tier: 1 | 2 | 3;
+  name: string;
+  restockCost: number;
+  unitValue: number;
+  maxQuantity: number;
+  currentQuantity: number;
+  restockDurationSec: number;
+  restockRemainingSec: number;
+  restocking: boolean;
+  qualityMultiplier: number;
+}
+
+export interface FloorDecorState {
+  wall: DecorId | null;
+  floor: DecorId | null;
+  accent: DecorId | null;
+}
+
+export interface FloorData {
+  id: string;
+  floorIndex: number;
+  type: FloorType;
+  name: string;
+  spriteKey: string;
+  residentIds: string[];
+  workerIds: Array<string | null>;
+  decor: FloorDecorState;
+  stockTiers: StockTierData[];
+  constructionRemainingSec: number;
+  constructionTotalSec: number;
+  hasManager: boolean;
+  autoStockEnabled: boolean;
+  level: number;
+  coupleBonusActive: boolean;
+}
+
+export interface UserSettings {
+  bgmVolume: number; // 0..1
+  sfxVolume: number; // 0..1
+  language: SupportedLanguage;
+  hapticsEnabled: boolean;
+  reducedMotion: boolean;
+  batterySaver30Fps: boolean;
+  largeModalText: boolean;
+  newsFlashEnabled: boolean;
+}
+
+export type MissionTargetType =
+  | "deliver_passenger"
+  | "restock_tier"
+  | "build_floor"
+  | "hire_worker"
+  | "equip_hat"
+  | "equip_decor";
+
+export interface MissionData {
+  id: string;
+  titleKey: string;
+  descKey: string;
+  params?: Record<string, string | number>;
+  targetType: MissionTargetType;
+  targetCount: number;
+  progress: number;
+  rewardCoins: number;
+  rewardCrystals: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
+export interface AchievementData {
+  id: string;
+  titleKey: string;
+  descKey: string;
+  target: number;
+  progress: number;
+  rewardCrystals: number;
+  unlocked: boolean;
+  claimed: boolean;
+}
+
+export interface DailyLoginState {
+  lastClaimDateStr: string | null; // local YYYY-MM-DD
+  streakDay: number; // 1..7
+}
+
+export interface SeekBountyData {
+  active: boolean;
+  targetNeighborId: string | null;
+  rewardCrystals: number;
+  expiresAtMs: number;
+}
+
+export interface TowerTalkPost {
+  id: string;
+  authorName: string;
+  authorSpecies: SpeciesId | "mayor_cat";
+  textKey?: string;
+  customText?: string;
+  params?: Record<string, string | number>;
+  timestampMs: number;
+  read: boolean;
+  floorIndex?: number;
+}
+
+export interface SaveState {
+  schemaVersion: number;
+  savedAtMs: number;
+  coins: BigNumberJSON;
+  crystals: number;
+  totalCoinsEarned: BigNumberJSON;
+  elevatorSpeedLevel: number;
+  elevatorDeliveries: number;
+  minigamesCompleted: number;
+  vipsDelivered: number;
+  tutorialStep: number;
+  unlockedHats: HatId[];
+  unlockedDecor: DecorId[];
+  floors: FloorData[];
+  neighbors: NeighborData[];
+  settings: UserSettings;
+  missions: MissionData[];
+  achievements: AchievementData[];
+  dailyLogin: DailyLoginState;
+  seekBounty: SeekBountyData;
+  towerTalk: TowerTalkPost[];
+  unreadTowerTalkCount: number;
+}
+
+export const ALL_SPECIES: readonly SpeciesId[] = [
+  "cat_orange",
+  "shiba",
+  "frog_green",
+  "bear_brown",
+  "fox_red",
+  "penguin",
+  "capybara",
+  "rabbit_cream",
+  "otter",
+  "red_panda",
+  "owl",
+  "axolotl_pink",
+] as const;
+
+export const ALL_HATS: readonly HatId[] = [
+  "none",
+  "hat_chef",
+  "hat_beanie",
+  "hat_leaf",
+  "hat_crown",
+  "hat_beret",
+] as const;
+
+export const ALL_DECOR: readonly DecorId[] = [
+  "poster_retro",
+  "wall_clock",
+  "hanging_vines",
+  "double_bed",
+  "tatami_futon",
+  "woven_rug",
+  "floor_lamp",
+  "monstera_plant",
+  "record_player",
+] as const;
+
+export function createStarterAchievements(): AchievementData[] {
+  return [
+    {
+      id: "ach_first_ride",
+      titleKey: "ach.first_ride.title",
+      descKey: "ach.first_ride.desc",
+      target: 1,
+      progress: 0,
+      rewardCrystals: 2,
+      unlocked: false,
+      claimed: false,
+    },
+    {
+      id: "ach_elevator_10",
+      titleKey: "ach.elevator_10.title",
+      descKey: "ach.elevator_10.desc",
+      target: 10,
+      progress: 0,
+      rewardCrystals: 5,
+      unlocked: false,
+      claimed: false,
+    },
+    {
+      id: "ach_tower_5",
+      titleKey: "ach.tower_5.title",
+      descKey: "ach.tower_5.desc",
+      target: 5,
+      progress: 2,
+      rewardCrystals: 5,
+      unlocked: false,
+      claimed: false,
+    },
+    {
+      id: "ach_neighbors_6",
+      titleKey: "ach.neighbors_6.title",
+      descKey: "ach.neighbors_6.desc",
+      target: 6,
+      progress: 2,
+      rewardCrystals: 4,
+      unlocked: false,
+      claimed: false,
+    },
+    {
+      id: "ach_minigame_5",
+      titleKey: "ach.minigame_5.title",
+      descKey: "ach.minigame_5.desc",
+      target: 5,
+      progress: 0,
+      rewardCrystals: 4,
+      unlocked: false,
+      claimed: false,
+    },
+    {
+      id: "ach_dream_job",
+      titleKey: "ach.dream_job.title",
+      descKey: "ach.dream_job.desc",
+      target: 1,
+      progress: 0,
+      rewardCrystals: 3,
+      unlocked: false,
+      claimed: false,
+    },
+    {
+      id: "ach_vip_3",
+      titleKey: "ach.vip_3.title",
+      descKey: "ach.vip_3.desc",
+      target: 3,
+      progress: 0,
+      rewardCrystals: 6,
+      unlocked: false,
+      claimed: false,
+    },
+    {
+      id: "ach_coins_10k",
+      titleKey: "ach.coins_10k.title",
+      descKey: "ach.coins_10k.desc",
+      target: 10000,
+      progress: 2500,
+      rewardCrystals: 5,
+      unlocked: false,
+      claimed: false,
+    },
+  ];
+}

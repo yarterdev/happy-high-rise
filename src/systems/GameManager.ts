@@ -1,0 +1,625 @@
+import { BigNumber } from "../models/BigNumber";
+import {
+  createStarterAchievements,
+  type AchievementData,
+  type CommercialCategory,
+  type FloorData,
+  type NeighborData,
+  type SaveState,
+  type TowerTalkPost,
+  type UserSettings,
+} from "../models/GameTypes";
+import { AudioManager } from "./AudioManager";
+import { detectBrowserLanguage, I18n } from "./I18n";
+import { SaveManager, SCHEMA_VERSION } from "./SaveManager";
+
+export const MAX_TOWERTALK_POSTS = 50;
+
+export type GameEventMap = {
+  stateChanged: SaveState;
+  coinsChanged: BigNumber;
+  crystalsChanged: number;
+  floorAdded: FloorData;
+  floorCompleted: FloorData;
+  neighborEvicted: { neighborId: string; name: string };
+  towerTalkAdded: TowerTalkPost;
+  achievementUnlocked: AchievementData;
+  settingsChanged: UserSettings;
+  saveReset: SaveState;
+};
+
+type EventKey = keyof GameEventMap;
+type EventListener<K extends EventKey> = (payload: GameEventMap[K]) => void;
+
+export function createStarterState(): SaveState {
+  const now = Date.now();
+  const cafeFloorId = "floor_whisker_cafe";
+  const aptFloorId = "floor_cozy_paw_apts";
+
+  const starterNeighbors: NeighborData[] = [
+    {
+      id: "nbr_miso",
+      name: "Miso",
+      species: "cat_orange",
+      hatId: "none",
+      homeFloorIndex: 1,
+      workFloorIndex: 2,
+      workSlotIndex: 0,
+      dreamJobFloorId: cafeFloorId,
+      dreamJobActive: true,
+      relationshipStatus: "roommates",
+      partnerId: "nbr_biscuit",
+      skills: {
+        food: 8,
+        service: 4,
+        recreation: 6,
+        retail: 5,
+        entertainment: 7,
+      },
+    },
+    {
+      id: "nbr_biscuit",
+      name: "Biscuit",
+      species: "shiba",
+      hatId: "none",
+      homeFloorIndex: 1,
+      workFloorIndex: null,
+      workSlotIndex: null,
+      dreamJobFloorId: "floor_paw_laundromat",
+      dreamJobActive: false,
+      relationshipStatus: "roommates",
+      partnerId: "nbr_miso",
+      skills: {
+        food: 5,
+        service: 9,
+        recreation: 5,
+        retail: 6,
+        entertainment: 4,
+      },
+    },
+  ];
+
+  const floors: FloorData[] = [
+    {
+      id: "floor_cargo_bay",
+      floorIndex: -1,
+      type: "cargo_bay",
+      name: "CARGO BAY",
+      spriteKey: "floor_cargo_bay",
+      residentIds: [],
+      workerIds: [null, null, null],
+      decor: { wall: null, floor: null, accent: null },
+      stockTiers: [],
+      constructionRemainingSec: 0,
+      constructionTotalSec: 0,
+      hasManager: false,
+      autoStockEnabled: false,
+      level: 1,
+      coupleBonusActive: false,
+    },
+    {
+      id: "floor_arrivals",
+      floorIndex: 0,
+      type: "lobby",
+      name: "ARRIVALS",
+      spriteKey: "floor_lobby",
+      residentIds: [],
+      workerIds: [null, null, null],
+      decor: { wall: null, floor: null, accent: null },
+      stockTiers: [],
+      constructionRemainingSec: 0,
+      constructionTotalSec: 0,
+      hasManager: false,
+      autoStockEnabled: false,
+      level: 1,
+      coupleBonusActive: false,
+    },
+    {
+      id: aptFloorId,
+      floorIndex: 1,
+      type: "residential",
+      name: "COZY PAW APTS",
+      spriteKey: "floor_apt_wood",
+      residentIds: ["nbr_miso", "nbr_biscuit"],
+      workerIds: [null, null, null],
+      decor: { wall: null, floor: null, accent: null },
+      stockTiers: [],
+      constructionRemainingSec: 0,
+      constructionTotalSec: 0,
+      hasManager: false,
+      autoStockEnabled: false,
+      level: 1,
+      coupleBonusActive: false,
+    },
+    {
+      id: cafeFloorId,
+      floorIndex: 2,
+      type: "food",
+      name: "WHISKER CAFE",
+      spriteKey: "floor_food",
+      residentIds: [],
+      workerIds: ["nbr_miso", null, null],
+      decor: { wall: null, floor: null, accent: null },
+      stockTiers: [
+        {
+          tier: 1,
+          name: "Latte & Croissant",
+          restockCost: 45,
+          unitValue: 2,
+          maxQuantity: 120,
+          currentQuantity: 120,
+          restockDurationSec: 12,
+          restockRemainingSec: 0,
+          restocking: false,
+          qualityMultiplier: 1.0,
+        },
+        {
+          tier: 2,
+          name: "Berry Tart",
+          restockCost: 110,
+          unitValue: 4,
+          maxQuantity: 180,
+          currentQuantity: 0,
+          restockDurationSec: 25,
+          restockRemainingSec: 0,
+          restocking: false,
+          qualityMultiplier: 1.0,
+        },
+        {
+          tier: 3,
+          name: "Matcha Cake",
+          restockCost: 240,
+          unitValue: 7,
+          maxQuantity: 240,
+          currentQuantity: 0,
+          restockDurationSec: 45,
+          restockRemainingSec: 0,
+          restocking: false,
+          qualityMultiplier: 1.0,
+        },
+      ],
+      constructionRemainingSec: 0,
+      constructionTotalSec: 0,
+      hasManager: false,
+      autoStockEnabled: false,
+      level: 1,
+      coupleBonusActive: false,
+    },
+  ];
+
+  const welcomePost: TowerTalkPost = {
+    id: "post_welcome",
+    authorName: "Mayor Cat",
+    authorSpecies: "mayor_cat",
+    textKey: "towertalk.welcome",
+    timestampMs: now,
+    read: false,
+    floorIndex: 0,
+  };
+
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    savedAtMs: now,
+    coins: BigNumber.fromNumber(2500).toJSON(),
+    crystals: 15,
+    totalCoinsEarned: BigNumber.fromNumber(2500).toJSON(),
+    elevatorSpeedLevel: 1,
+    elevatorDeliveries: 0,
+    minigamesCompleted: 0,
+    vipsDelivered: 0,
+    tutorialStep: 0,
+    unlockedHats: ["none", "hat_leaf"],
+    unlockedDecor: ["poster_retro"],
+    floors,
+    neighbors: starterNeighbors,
+    settings: {
+      bgmVolume: 0.55,
+      sfxVolume: 0.7,
+      language: detectBrowserLanguage(),
+      hapticsEnabled: true,
+      reducedMotion: false,
+      batterySaver30Fps: false,
+      largeModalText: false,
+      newsFlashEnabled: true,
+    },
+    missions: [
+      {
+        id: "mission_starter_1",
+        titleKey: "mission.starter.title",
+        descKey: "mission.starter.desc",
+        params: { count: 1 },
+        targetType: "deliver_passenger",
+        targetCount: 1,
+        progress: 0,
+        rewardCoins: 300,
+        rewardCrystals: 2,
+        completed: false,
+        claimed: false,
+      },
+    ],
+    achievements: createStarterAchievements(),
+    dailyLogin: {
+      lastClaimDateStr: null,
+      streakDay: 1,
+    },
+    seekBounty: {
+      active: false,
+      targetNeighborId: null,
+      rewardCrystals: 1,
+      expiresAtMs: 0,
+    },
+    towerTalk: [welcomePost],
+    unreadTowerTalkCount: 1,
+  };
+}
+
+/**
+ * Central singleton game state store + typed EventBus.
+ * Every `on()` subscription strictly returns an `unsubscribe()` function.
+ */
+export class GameManager {
+  private static instance: GameManager | null = null;
+
+  private state: SaveState;
+  public readonly saveManager: SaveManager;
+  private readonly listeners = new Map<EventKey, Set<EventListener<never>>>();
+
+  private constructor() {
+    this.saveManager = new SaveManager(
+      createStarterState,
+      () => this.state,
+      (next) => {
+        this.state = next;
+        this.syncSideEffects();
+        this.emit("saveReset", this.state);
+        this.emit("stateChanged", this.state);
+      },
+    );
+    this.state = this.saveManager.load();
+    this.syncSideEffects();
+  }
+
+  public static getInstance(): GameManager {
+    if (!GameManager.instance) {
+      GameManager.instance = new GameManager();
+    }
+    return GameManager.instance;
+  }
+
+  private syncSideEffects(): void {
+    I18n.setLanguage(this.state.settings.language, false);
+    const audio = AudioManager.getInstance();
+    audio.setBgmVolume(this.state.settings.bgmVolume);
+    audio.setSfxVolume(this.state.settings.sfxVolume);
+    audio.setHapticsEnabled(this.state.settings.hapticsEnabled);
+    if (typeof document !== "undefined") {
+      document.body.classList.toggle("large-text", this.state.settings.largeModalText);
+    }
+  }
+
+  /**
+   * Subscribe to a GameManager EventBus event. ALWAYS returns unsubscribe().
+   */
+  public on<K extends EventKey>(event: K, listener: EventListener<K>): () => void {
+    let set = this.listeners.get(event);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(event, set);
+    }
+    set.add(listener as EventListener<never>);
+    return () => {
+      set?.delete(listener as EventListener<never>);
+    };
+  }
+
+  private emit<K extends EventKey>(event: K, payload: GameEventMap[K]): void {
+    const set = this.listeners.get(event);
+    if (!set) return;
+    for (const listener of set) {
+      (listener as EventListener<K>)(payload);
+    }
+  }
+
+  public getState(): SaveState {
+    return this.state;
+  }
+
+  public getCoins(): BigNumber {
+    return BigNumber.fromJSON(this.state.coins);
+  }
+
+  public getCrystals(): number {
+    return this.state.crystals;
+  }
+
+  public getBuiltFloorCount(): number {
+    return this.state.floors.filter((f) => f.floorIndex >= 1).length;
+  }
+
+  public getMinFloorIndex(): number {
+    return Math.min(...this.state.floors.map((f) => f.floorIndex));
+  }
+
+  public getMaxFloorIndex(): number {
+    return Math.max(...this.state.floors.map((f) => f.floorIndex));
+  }
+
+  public getFloor(floorIndex: number): FloorData | undefined {
+    return this.state.floors.find((f) => f.floorIndex === floorIndex);
+  }
+
+  public getNeighbor(neighborId: string): NeighborData | undefined {
+    return this.state.neighbors.find((n) => n.id === neighborId);
+  }
+
+  public addCoins(amount: BigNumber | number): BigNumber {
+    const delta = amount instanceof BigNumber ? amount : BigNumber.fromNumber(amount);
+    const nextCoins = this.getCoins().add(delta);
+    const nextTotal = BigNumber.fromJSON(this.state.totalCoinsEarned).add(delta);
+    this.state.coins = nextCoins.toJSON();
+    this.state.totalCoinsEarned = nextTotal.toJSON();
+    this.checkAchievements();
+    this.emit("coinsChanged", nextCoins);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return nextCoins;
+  }
+
+  public spendCoins(amount: BigNumber | number): boolean {
+    const cost = amount instanceof BigNumber ? amount : BigNumber.fromNumber(amount);
+    const current = this.getCoins();
+    if (!current.gte(cost)) return false;
+    const next = current.subtract(cost);
+    this.state.coins = next.toJSON();
+    this.emit("coinsChanged", next);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public addCrystals(amount: number): number {
+    const delta = Math.max(0, Math.floor(amount));
+    this.state.crystals += delta;
+    this.emit("crystalsChanged", this.state.crystals);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return this.state.crystals;
+  }
+
+  public spendCrystals(amount: number): boolean {
+    const cost = Math.max(0, Math.floor(amount));
+    if (this.state.crystals < cost) return false;
+    this.state.crystals -= cost;
+    this.emit("crystalsChanged", this.state.crystals);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public updateSettings(patch: Partial<UserSettings>): void {
+    this.state.settings = { ...this.state.settings, ...patch };
+    this.syncSideEffects();
+    if (patch.language) {
+      I18n.setLanguage(patch.language, true);
+    }
+    this.emit("settingsChanged", this.state.settings);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+  }
+
+  /**
+   * Atomically evicts a Neighbor:
+   * - Removes from home floor residentIds
+   * - Clears work floor workerIds slot
+   * - Resets partner's relationshipStatus & partnerId
+   * - Clears active Seek-and-Find bounty if targeting this Neighbor
+   * - Recalculates coupleBonusActive on affected floors
+   */
+  public evictNeighbor(neighborId: string): boolean {
+    const idx = this.state.neighbors.findIndex((n) => n.id === neighborId);
+    if (idx === -1) return false;
+
+    const target = this.state.neighbors[idx];
+    this.state.neighbors.splice(idx, 1);
+
+    // 1. Remove from home floor
+    const home = this.getFloor(target.homeFloorIndex);
+    if (home) {
+      home.residentIds = home.residentIds.filter((id) => id !== neighborId);
+    }
+
+    // 2. Remove from workplace slot
+    if (target.workFloorIndex !== null) {
+      const work = this.getFloor(target.workFloorIndex);
+      if (work) {
+        work.workerIds = work.workerIds.map((id) => (id === neighborId ? null : id));
+      }
+    }
+
+    // 3. Reset partner relationship cleanly
+    if (target.partnerId) {
+      const partner = this.getNeighbor(target.partnerId);
+      if (partner && partner.partnerId === neighborId) {
+        partner.partnerId = null;
+        partner.relationshipStatus = "single";
+      }
+    }
+
+    // 4. Clear active bounty if targeting evicted Neighbor
+    if (this.state.seekBounty.active && this.state.seekBounty.targetNeighborId === neighborId) {
+      this.state.seekBounty.active = false;
+      this.state.seekBounty.targetNeighborId = null;
+    }
+
+    // 5. Recompute couple bonuses across commercial floors
+    this.recomputeCoupleBonuses();
+
+    // 6. Post farewell update to TowerTalk
+    this.addTowerTalkPost({
+      id: `post_evict_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      authorName: "Mayor Cat",
+      authorSpecies: "mayor_cat",
+      textKey: "towertalk.evicted",
+      params: { name: target.name },
+      timestampMs: Date.now(),
+      read: false,
+    });
+
+    this.emit("neighborEvicted", { neighborId, name: target.name });
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public recomputeCoupleBonuses(): void {
+    for (const floor of this.state.floors) {
+      if (floor.type === "cargo_bay" || floor.type === "lobby" || floor.type === "residential") {
+        floor.coupleBonusActive = false;
+        continue;
+      }
+      const assigned = floor.workerIds.filter((id): id is string => id !== null);
+      let hasCouple = false;
+      for (const id of assigned) {
+        const n = this.getNeighbor(id);
+        if (n && n.relationshipStatus === "couple" && n.partnerId && assigned.includes(n.partnerId)) {
+          hasCouple = true;
+          break;
+        }
+      }
+      floor.coupleBonusActive = hasCouple;
+    }
+  }
+
+  /**
+   * Prepends a TowerTalk post and enforces the strict 50-post cap.
+   */
+  public addTowerTalkPost(post: TowerTalkPost): void {
+    this.state.towerTalk.unshift(post);
+    if (this.state.towerTalk.length > MAX_TOWERTALK_POSTS) {
+      this.state.towerTalk.length = MAX_TOWERTALK_POSTS;
+    }
+    this.state.unreadTowerTalkCount = this.state.towerTalk.filter((p) => !p.read).length;
+    this.emit("towerTalkAdded", post);
+    this.emit("stateChanged", this.state);
+  }
+
+  /**
+   * Calculates passive Coin earnings per second across all built & stocked commercial floors.
+   */
+  public getPassiveRatePerSec(): BigNumber {
+    let total = BigNumber.zero();
+    for (const floor of this.state.floors) {
+      if (
+        floor.type === "cargo_bay" ||
+        floor.type === "lobby" ||
+        floor.type === "residential" ||
+        floor.constructionRemainingSec > 0
+      ) {
+        continue;
+      }
+      const cat = floor.type as CommercialCategory;
+      let floorRate = 0;
+
+      for (const tier of floor.stockTiers) {
+        if (tier.currentQuantity <= 0) continue;
+        const slotIdx = tier.tier - 1;
+        const workerId = floor.workerIds[slotIdx];
+        const worker = workerId ? this.getNeighbor(workerId) : undefined;
+        // Tier generates sales once stocked & staffed (or if auto-managed)
+        if (!worker && !floor.hasManager) continue;
+
+        const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
+        const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
+        const baseUnitsPerSec = 0.25 * (1 + (floor.level - 1) * 0.2);
+        floorRate += baseUnitsPerSec * tier.unitValue * tier.qualityMultiplier * skillFactor * dreamFactor;
+      }
+
+      if (floor.coupleBonusActive) {
+        floorRate *= 1.25;
+      }
+      if (floorRate > 0) {
+        total = total.add(BigNumber.fromNumber(floorRate));
+      }
+    }
+    return total;
+  }
+
+  /**
+   * Reduces active construction timer on `floorIndex` (default -60s = "-1 MIN!").
+   * Returns actual seconds reduced.
+   */
+  public applyElevatorTimerReduction(floorIndex: number, seconds = 60): number {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || floor.constructionRemainingSec <= 0) return 0;
+
+    const before = floor.constructionRemainingSec;
+    floor.constructionRemainingSec = Math.max(0, floor.constructionRemainingSec - Math.max(0, seconds));
+    const reduced = before - floor.constructionRemainingSec;
+
+    if (floor.constructionRemainingSec === 0) {
+      this.addTowerTalkPost({
+        id: `post_built_${floor.floorIndex}_${Date.now()}`,
+        authorName: "Mayor Cat",
+        authorSpecies: "mayor_cat",
+        textKey: "towertalk.floor_built",
+        params: { floor: floor.name },
+        timestampMs: Date.now(),
+        read: false,
+        floorIndex: floor.floorIndex,
+      });
+      this.emit("floorCompleted", floor);
+    }
+
+    this.checkAchievements();
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return reduced;
+  }
+
+  /**
+   * Evaluates all achievements against current state and returns newly unlocked items.
+   */
+  public checkAchievements(): AchievementData[] {
+    const newlyUnlocked: AchievementData[] = [];
+    const builtFloors = this.getBuiltFloorCount();
+    const neighborsCount = this.state.neighbors.length;
+    const dreamJobCount = this.state.neighbors.filter((n) => n.dreamJobActive).length;
+    const totalCoinsNum = BigNumber.fromJSON(this.state.totalCoinsEarned).toNumber();
+
+    for (const ach of this.state.achievements) {
+      switch (ach.id) {
+        case "ach_first_ride":
+          ach.progress = Math.min(ach.target, this.state.elevatorDeliveries);
+          break;
+        case "ach_elevator_10":
+          ach.progress = Math.min(ach.target, this.state.elevatorDeliveries);
+          break;
+        case "ach_tower_5":
+          ach.progress = Math.min(ach.target, builtFloors);
+          break;
+        case "ach_neighbors_6":
+          ach.progress = Math.min(ach.target, neighborsCount);
+          break;
+        case "ach_minigame_5":
+          ach.progress = Math.min(ach.target, this.state.minigamesCompleted);
+          break;
+        case "ach_dream_job":
+          ach.progress = Math.min(ach.target, dreamJobCount);
+          break;
+        case "ach_vip_3":
+          ach.progress = Math.min(ach.target, this.state.vipsDelivered);
+          break;
+        case "ach_coins_10k":
+          ach.progress = Math.min(ach.target, Math.floor(totalCoinsNum));
+          break;
+      }
+
+      if (!ach.unlocked && ach.progress >= ach.target) {
+        ach.unlocked = true;
+        newlyUnlocked.push(ach);
+        this.emit("achievementUnlocked", ach);
+      }
+    }
+    return newlyUnlocked;
+  }
+}

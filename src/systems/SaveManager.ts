@@ -1,0 +1,262 @@
+import { SAVE_STORAGE_KEY } from "../config/ThemeConstants";
+import { BigNumber } from "../models/BigNumber";
+import {
+  ALL_DECOR,
+  ALL_HATS,
+  createStarterAchievements,
+  type SaveState,
+  type UserSettings,
+} from "../models/GameTypes";
+import { detectBrowserLanguage } from "./I18n";
+
+export const SCHEMA_VERSION = 1;
+export const AUTO_SAVE_INTERVAL_MS = 15_000;
+
+export type DefaultStateFactory = () => SaveState;
+
+function clamp01(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(1, value));
+}
+
+function sanitizeSettings(raw: unknown): UserSettings {
+  const obj = raw && typeof raw === "object" ? (raw as Partial<UserSettings>) : {};
+  const lang = obj.language === "es" || obj.language === "fr" || obj.language === "en"
+    ? obj.language
+    : detectBrowserLanguage();
+  return {
+    bgmVolume: clamp01(obj.bgmVolume, 0.55),
+    sfxVolume: clamp01(obj.sfxVolume, 0.7),
+    language: lang,
+    hapticsEnabled: typeof obj.hapticsEnabled === "boolean" ? obj.hapticsEnabled : true,
+    reducedMotion: typeof obj.reducedMotion === "boolean" ? obj.reducedMotion : false,
+    batterySaver30Fps: typeof obj.batterySaver30Fps === "boolean" ? obj.batterySaver30Fps : false,
+    largeModalText: typeof obj.largeModalText === "boolean" ? obj.largeModalText : false,
+    newsFlashEnabled: typeof obj.newsFlashEnabled === "boolean" ? obj.newsFlashEnabled : true,
+  };
+}
+
+/**
+ * Validates and migrates raw parsed save data into a strict v1 SaveState.
+ * Returns null if the input is structurally invalid/corrupt.
+ */
+export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactory): SaveState | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+  const src = raw as Record<string, unknown>;
+  if (!Array.isArray(src.floors) || !Array.isArray(src.neighbors)) {
+    return null;
+  }
+  if (src.floors.length === 0) {
+    return null;
+  }
+
+  const base = createDefaultState();
+  const coins = BigNumber.fromJSON(src.coins ?? base.coins);
+  const totalCoins = BigNumber.fromJSON(src.totalCoinsEarned ?? coins.toJSON());
+
+  const crystals =
+    typeof src.crystals === "number" && Number.isFinite(src.crystals) && src.crystals >= 0
+      ? Math.floor(src.crystals)
+      : base.crystals;
+
+  const unlockedHats = Array.isArray(src.unlockedHats)
+    ? src.unlockedHats.filter((h): h is SaveState["unlockedHats"][number] =>
+        ALL_HATS.includes(h as SaveState["unlockedHats"][number]),
+      )
+    : base.unlockedHats;
+
+  const unlockedDecor = Array.isArray(src.unlockedDecor)
+    ? src.unlockedDecor.filter((d): d is SaveState["unlockedDecor"][number] =>
+        ALL_DECOR.includes(d as SaveState["unlockedDecor"][number]),
+      )
+    : base.unlockedDecor;
+
+  const towerTalk = Array.isArray(src.towerTalk)
+    ? (src.towerTalk as SaveState["towerTalk"]).slice(0, 50)
+    : base.towerTalk;
+
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    savedAtMs:
+      typeof src.savedAtMs === "number" && Number.isFinite(src.savedAtMs) ? src.savedAtMs : Date.now(),
+    coins: coins.toJSON(),
+    crystals,
+    totalCoinsEarned: totalCoins.toJSON(),
+    elevatorSpeedLevel:
+      typeof src.elevatorSpeedLevel === "number" && src.elevatorSpeedLevel >= 1
+        ? Math.floor(src.elevatorSpeedLevel)
+        : base.elevatorSpeedLevel,
+    elevatorDeliveries:
+      typeof src.elevatorDeliveries === "number" && src.elevatorDeliveries >= 0
+        ? Math.floor(src.elevatorDeliveries)
+        : 0,
+    minigamesCompleted:
+      typeof src.minigamesCompleted === "number" && src.minigamesCompleted >= 0
+        ? Math.floor(src.minigamesCompleted)
+        : 0,
+    vipsDelivered:
+      typeof src.vipsDelivered === "number" && src.vipsDelivered >= 0
+        ? Math.floor(src.vipsDelivered)
+        : 0,
+    tutorialStep:
+      typeof src.tutorialStep === "number" && Number.isFinite(src.tutorialStep)
+        ? Math.max(0, Math.floor(src.tutorialStep))
+        : 0,
+    unlockedHats: unlockedHats.length > 0 ? unlockedHats : base.unlockedHats,
+    unlockedDecor,
+    floors: src.floors as SaveState["floors"],
+    neighbors: src.neighbors as SaveState["neighbors"],
+    settings: sanitizeSettings(src.settings),
+    missions: Array.isArray(src.missions) ? (src.missions as SaveState["missions"]) : base.missions,
+    achievements:
+      Array.isArray(src.achievements) && src.achievements.length > 0
+        ? (src.achievements as SaveState["achievements"])
+        : createStarterAchievements(),
+    dailyLogin:
+      src.dailyLogin && typeof src.dailyLogin === "object"
+        ? {
+            lastClaimDateStr:
+              typeof (src.dailyLogin as { lastClaimDateStr?: unknown }).lastClaimDateStr === "string"
+                ? (src.dailyLogin as { lastClaimDateStr: string }).lastClaimDateStr
+                : null,
+            streakDay: Math.max(
+              1,
+              Math.min(
+                7,
+                Math.floor(
+                  typeof (src.dailyLogin as { streakDay?: unknown }).streakDay === "number"
+                    ? (src.dailyLogin as { streakDay: number }).streakDay
+                    : 1,
+                ),
+              ),
+            ),
+          }
+        : base.dailyLogin,
+    seekBounty:
+      src.seekBounty && typeof src.seekBounty === "object"
+        ? (src.seekBounty as SaveState["seekBounty"])
+        : base.seekBounty,
+    towerTalk,
+    unreadTowerTalkCount:
+      typeof src.unreadTowerTalkCount === "number" && src.unreadTowerTalkCount >= 0
+        ? Math.floor(src.unreadTowerTalkCount)
+        : towerTalk.filter((p) => !p.read).length,
+  };
+}
+
+export class SaveManager {
+  private readonly createDefaultState: DefaultStateFactory;
+  private readonly getState: () => SaveState;
+  private readonly applyState: (next: SaveState) => void;
+  private autoSaveTimer: number | null = null;
+  private cleanupListeners: Array<() => void> = [];
+
+  constructor(
+    createDefaultState: DefaultStateFactory,
+    getState: () => SaveState,
+    applyState: (next: SaveState) => void,
+  ) {
+    this.createDefaultState = createDefaultState;
+    this.getState = getState;
+    this.applyState = applyState;
+  }
+
+  public startAutoSave(): void {
+    this.stopAutoSave();
+    if (typeof window === "undefined") return;
+
+    this.autoSaveTimer = window.setInterval(() => {
+      this.saveNow();
+    }, AUTO_SAVE_INTERVAL_MS);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        this.saveNow();
+      }
+    };
+    const onPageHide = () => {
+      this.saveNow();
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    this.cleanupListeners.push(() => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+    });
+  }
+
+  public stopAutoSave(): void {
+    if (this.autoSaveTimer !== null && typeof window !== "undefined") {
+      window.clearInterval(this.autoSaveTimer);
+      this.autoSaveTimer = null;
+    }
+    for (const off of this.cleanupListeners) off();
+    this.cleanupListeners = [];
+  }
+
+  public load(): SaveState {
+    if (typeof localStorage === "undefined") {
+      return this.createDefaultState();
+    }
+    try {
+      const rawStr = localStorage.getItem(SAVE_STORAGE_KEY);
+      if (!rawStr) return this.createDefaultState();
+      const parsed: unknown = JSON.parse(rawStr);
+      return migrateSave(parsed, this.createDefaultState) ?? this.createDefaultState();
+    } catch {
+      return this.createDefaultState();
+    }
+  }
+
+  public saveNow(): boolean {
+    if (typeof localStorage === "undefined") return false;
+    try {
+      const snapshot = this.getState();
+      snapshot.schemaVersion = SCHEMA_VERSION;
+      snapshot.savedAtMs = Date.now();
+      localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(snapshot));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public exportSaveString(): string {
+    const snapshot = this.getState();
+    snapshot.schemaVersion = SCHEMA_VERSION;
+    snapshot.savedAtMs = Date.now();
+    return JSON.stringify(snapshot, null, 2);
+  }
+
+  public importSaveString(jsonStr: string): { ok: boolean; error?: string } {
+    try {
+      const parsed: unknown = JSON.parse(jsonStr);
+      const migrated = migrateSave(parsed, this.createDefaultState);
+      if (!migrated) {
+        return { ok: false, error: "Invalid save structure." };
+      }
+      this.applyState(migrated);
+      this.saveNow();
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Could not parse JSON save." };
+    }
+  }
+
+  public resetSave(): SaveState {
+    if (typeof localStorage !== "undefined") {
+      try {
+        localStorage.removeItem(SAVE_STORAGE_KEY);
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+    const fresh = this.createDefaultState();
+    this.applyState(fresh);
+    this.saveNow();
+    return fresh;
+  }
+}
