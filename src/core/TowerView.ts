@@ -21,8 +21,16 @@ import {
 import { CommercialFloor } from "../floors/CommercialFloor";
 import { FloorRenderer } from "../floors/FloorRenderer";
 import { ResidentialFloor } from "../floors/ResidentialFloor";
+import { CleanMinigame } from "../minigames/CleanMinigame";
+import {
+  getMinigameIdForCategory,
+  type ActiveMinigame,
+  type MinigameResult,
+} from "../minigames/MinigameTypes";
+import { PourMinigame } from "../minigames/PourMinigame";
+import { SortMinigame } from "../minigames/SortMinigame";
 import { BigNumber } from "../models/BigNumber";
-import { ALL_SPECIES } from "../models/GameTypes";
+import { ALL_SPECIES, type CommercialCategory } from "../models/GameTypes";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { t } from "../systems/I18n";
@@ -63,7 +71,7 @@ interface AmbientCustomer {
  * Coordinates rendering and hit-testing for the vertical tower cross-section,
  * left 36px shaft, pacing animal Neighbors, delivered floor visitors, ambient
  * shoppers, manual ElevatorSystem, floating gold ADD LEVEL button, popups,
- * and lightweight HUD shell.
+ * active restocking minigames (top Z-order), and lightweight HUD shell.
  */
 export class TowerView {
   private readonly assets: AssetLoader;
@@ -78,6 +86,9 @@ export class TowerView {
   private readonly popups: FloatingPopup[] = [];
   private readonly cleanups: Array<() => void> = [];
 
+  private activeMinigame: ActiveMinigame | null = null;
+  private onMinigameActiveChange: ((active: boolean) => void) | null = null;
+
   private flashFloorIndex: number | null = null;
   private flashTimerSec = 0;
   private toastText: string | null = null;
@@ -86,7 +97,7 @@ export class TowerView {
   private ambientShopTimerSec = 4.5;
   private ambientSeq = 1;
 
-  // Dynamic rect for floating ADD LEVEL button (matching Tiny Death Star top-center slot)
+  // Dynamic rect for floating ADD LEVEL button (matching top-center slot)
   private readonly addLevelRect: Rect = { x: 56, y: TOP_HUD_HEIGHT + 6, w: 140, h: 30 };
 
   constructor(
@@ -190,11 +201,22 @@ export class TowerView {
               }
               return true;
             }
-          } else if (gm.isCommercialFloor(floor) && CommercialFloor.getActionType(floor)) {
+          } else if (gm.isCommercialFloor(floor)) {
+            const actionType = CommercialFloor.getActionType(floor);
+            if (!actionType) continue;
             const ar = CommercialFloor.getActionButtonRect(sy);
             if (pointInRect(pt, ar)) {
               AudioManager.getInstance().playTap();
               AudioManager.getInstance().haptic(10);
+              if (actionType === "stock") {
+                const emptyIdx = floor.stockTiers.findIndex(
+                  (st, i) => gm.isTierUnlocked(floor, i as 0 | 1 | 2) && st.currentQuantity <= 0 && !st.restocking,
+                );
+                if (emptyIdx >= 0) {
+                  this.startRestockMinigame(floor.floorIndex, floor.stockTiers[emptyIdx].tier);
+                  return true;
+                }
+              }
               this.openCommercialModal(floor.floorIndex);
               return true;
             }
@@ -244,6 +266,96 @@ export class TowerView {
     );
   }
 
+  public setMinigameActiveHook(fn: (active: boolean) => void): void {
+    this.onMinigameActiveChange = fn;
+  }
+
+  public isMinigameActive(): boolean {
+    return this.activeMinigame !== null;
+  }
+
+  public getActiveMinigameTarget(): { floorIndex: number; tier: number } | null {
+    if (!this.activeMinigame) return null;
+    return {
+      floorIndex: this.activeMinigame.floorIndex,
+      tier: this.activeMinigame.tier,
+    };
+  }
+
+  public getActiveMinigameDebugState(): Record<string, unknown> | null {
+    return this.activeMinigame ? this.activeMinigame.getDebugState() : null;
+  }
+
+  public startRestockMinigame(floorIndex: number, tier: 1 | 2 | 3): boolean {
+    if (this.activeMinigame) return false;
+    const gm = GameManager.getInstance();
+    const floor = gm.getFloor(floorIndex);
+    if (!floor || !gm.isCommercialFloor(floor) || floor.constructionRemainingSec > 0) {
+      return false;
+    }
+    const idx = (tier - 1) as 0 | 1 | 2;
+    const stockTier = floor.stockTiers[idx];
+    if (!stockTier || stockTier.currentQuantity > 0 || stockTier.restocking) return false;
+    if (!gm.isTierUnlocked(floor, idx)) return false;
+    if (!gm.spendCoins(stockTier.restockCost)) {
+      AudioManager.getInstance().playError();
+      this.showToast(t("res.not_enough_coins", { cost: stockTier.restockCost }));
+      return false;
+    }
+
+    const mgId = getMinigameIdForCategory(floor.type as CommercialCategory);
+    const init = {
+      floorIndex: floor.floorIndex,
+      floorName: floor.name,
+      tier: stockTier.tier,
+      tierName: stockTier.name,
+      reducedMotion: gm.getState().settings.reducedMotion,
+      onFinish: (result: MinigameResult) => this.handleMinigameFinish(result),
+    };
+
+    if (mgId === "pour") {
+      this.activeMinigame = new PourMinigame(this.assets, this.input, init);
+    } else if (mgId === "clean") {
+      this.activeMinigame = new CleanMinigame(this.assets, this.input, init);
+    } else {
+      this.activeMinigame = new SortMinigame(this.assets, this.input, init);
+    }
+
+    // Close any open modal AFTER setting activeMinigame so camera pause & audio duck never drop
+    this.modalManager.closeAll();
+    this.onMinigameActiveChange?.(true);
+    return true;
+  }
+
+  private handleMinigameFinish(result: MinigameResult): void {
+    const active = this.activeMinigame;
+    this.activeMinigame = null;
+    active?.destroy();
+
+    const gm = GameManager.getInstance();
+    gm.completeRestockMinigame(
+      result.floorIndex,
+      result.tier,
+      result.qualityMultiplier,
+      result.bonusCrystals,
+    );
+
+    const floorTopY = Camera.getFloorTopWorldY(result.floorIndex);
+    const multLabel = result.qualityMultiplier > 1 ? ` ${result.qualityMultiplier.toFixed(1)}x` : "";
+    const crystalLabel = result.bonusCrystals > 0 ? ` +${result.bonusCrystals}C` : "";
+    this.spawnPopup({
+      kind: "text",
+      x: SHAFT_WIDTH + FLOOR_WIDTH / 2,
+      y: floorTopY + 34,
+      text: `STOCKED${multLabel}${crystalLabel}`,
+      color: result.accentColor,
+      durationSec: 1.5,
+      worldSpace: true,
+    });
+    this.showToast(result.bannerText);
+    this.onMinigameActiveChange?.(false);
+  }
+
   public openResidentialModal(floorIndex: number, initialTab: "neighbors" | "decorate" = "neighbors"): void {
     openResidentialInspectModal({
       modalManager: this.modalManager,
@@ -257,6 +369,9 @@ export class TowerView {
     openCommercialInspectModal({
       modalManager: this.modalManager,
       floorIndex,
+      onStartRestock: (fi, tier) => {
+        this.startRestockMinigame(fi, tier);
+      },
       onToast: (msg) => this.showToast(msg),
     });
   }
@@ -351,6 +466,11 @@ export class TowerView {
       if (this.toastTimerSec === 0) {
         this.toastText = null;
       }
+    }
+
+    if (this.activeMinigame) {
+      this.activeMinigame.update(dtSec);
+      return;
     }
 
     for (const npc of this.npcEntities.values()) {
@@ -612,6 +732,11 @@ export class TowerView {
         maxWidth: tw - 8,
       });
     }
+
+    // 12. Active Restocking Minigame (strict top Z-order over tower, HUD & toast)
+    if (this.activeMinigame) {
+      this.activeMinigame.render(ctx);
+    }
   }
 
   private renderAddLevelButton(ctx: CanvasRenderingContext2D, builtFloorCount: number): void {
@@ -692,6 +817,8 @@ export class TowerView {
   }
 
   public destroy(): void {
+    this.activeMinigame?.destroy();
+    this.activeMinigame = null;
     this.elevatorSystem.destroy();
     this.npcEntities.clear();
     this.floorVisitors.length = 0;

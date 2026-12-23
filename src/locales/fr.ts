@@ -210,6 +210,21 @@ export const fr: Record<LocaleKey, string> = {
   "com.dream_reward_toast": "Métier rêvé ! +2 Cristaux",
   "com.need_crystals": "{cost} Cristaux requis",
 
+  // Mini-jeux de stock (Étape 8)
+  "mg.pour_title": "VERSER CAFÉ",
+  "mg.pour_hint": "MAINTIEN / RELACHE A LA LIGNE",
+  "mg.pour_perfect": "PARFAIT ! VALEUR 2.0x !",
+  "mg.pour_overflow": "DÉBORDÉ ! 1.0x",
+  "mg.pour_good": "BIEN ! 1.0x",
+  "mg.clean_title": "NETTOYAGE",
+  "mg.clean_hint": "FROTTE LES 5 TACHES !",
+  "mg.clean_perfect": "BRILLANT ! 1.5x + 1 CRISTAL !",
+  "mg.sort_title": "TRIER CAISSES",
+  "mg.sort_hint": "GLISSE VERS LA BONNE ÉTAGÈRE",
+  "mg.sort_perfect": "SUPER STOCK ! VALEUR 2.0x !",
+  "mg.time_up": "TEMPS ÉCOULÉ ! 1.0x",
+  "mg.auto_stocked": "AUTO-STOCK !",
+
   // État
   "status.ok": "OK",
   "status.cancel": "Annuler",

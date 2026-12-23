@@ -31,13 +31,20 @@ const camera = new Camera({
   getReducedMotion: () => gm.getState().settings.reducedMotion,
 });
 
-modalManager.setHooks({
-  onCameraPauseChange: (paused) => camera.setPaused(paused),
-  onAudioDuckChange: (ducked) => audio.setMenuDuck(ducked),
-});
-
 const input = new InputManager(stage, camera);
 const towerView = new TowerView(assets, camera, input, modalManager);
+
+const syncPauseAndDuck = () => {
+  const active = modalManager.isOpen() || towerView.isMinigameActive();
+  camera.setPaused(active);
+  audio.setMenuDuck(active);
+};
+
+modalManager.setHooks({
+  onCameraPauseChange: () => syncPauseAndDuck(),
+  onAudioDuckChange: () => syncPauseAndDuck(),
+});
+towerView.setMinigameActiveHook(() => syncPauseAndDuck());
 
 // Expose lightweight debug/QA handle for mobile DevTools verification
 declare global {
@@ -132,6 +139,20 @@ function tickConstructionTimers(dtSec: number): void {
     gm.saveManager.saveNow();
   }
   gm.tickRestockTimers(wholeSec);
+  const autoStocked = gm.tickAutoStock(wholeSec, towerView.getActiveMinigameTarget());
+  if (autoStocked.length > 0) {
+    for (const item of autoStocked) {
+      towerView.spawnPopup({
+        kind: "text",
+        x: 126,
+        y: -item.floorIndex * 68 + 30,
+        text: `AUTO T${item.tier}`,
+        color: "#7ed1c8",
+        durationSec: 1.4,
+        worldSpace: true,
+      });
+    }
+  }
 }
 
 function frame(nowMs: number): void {

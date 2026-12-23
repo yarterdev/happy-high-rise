@@ -208,6 +208,21 @@ export const en = {
   "com.dream_reward_toast": "Dream Job! +2 Crystals",
   "com.need_crystals": "Need {cost} Crystals",
 
+  // Restocking minigames (Step 8)
+  "mg.pour_title": "POUR BREW",
+  "mg.pour_hint": "HOLD TO POUR / RELEASE AT LINE",
+  "mg.pour_perfect": "PERFECT POUR! 2.0x VALUE!",
+  "mg.pour_overflow": "OVERFLOW! 1.0x",
+  "mg.pour_good": "GOOD POUR! 1.0x",
+  "mg.clean_title": "SCRUB SPOTLESS",
+  "mg.clean_hint": "SWIPE ALL 5 SMUDGES!",
+  "mg.clean_perfect": "SPARKLING CLEAN! 1.5x + 1 CRYSTAL!",
+  "mg.sort_title": "SORT CRATES",
+  "mg.sort_hint": "DRAG CRATES TO MATCHING SHELF",
+  "mg.sort_perfect": "SUPER STOCK! 2.0x VALUE!",
+  "mg.time_up": "TIME UP! 1.0x",
+  "mg.auto_stocked": "AUTO-STOCKED!",
+
   // Status
   "status.ok": "OK",
   "status.cancel": "Cancel",

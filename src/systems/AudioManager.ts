@@ -59,6 +59,7 @@ export class AudioManager {
   public destroy(): void {
     for (const off of this.cleanupListeners) off();
     this.cleanupListeners = [];
+    this.stopPourTone();
     this.stopBgm();
   }
 
@@ -223,6 +224,65 @@ export class AudioManager {
   }
   public playError(): void {
     this.playSfx("error", 0.03);
+  }
+
+  private pourOsc: OscillatorNode | null = null;
+  private pourGain: GainNode | null = null;
+
+  public startPourTone(initialProgress01 = 0): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxGain || ctx.state !== "running" || this.sfxVolume <= 0.001) return;
+    if (this.pourOsc) {
+      this.updatePourPitch(initialProgress01);
+      return;
+    }
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    const clamped = Math.max(0, Math.min(1, initialProgress01));
+    osc.frequency.setValueAtTime(220 + clamped * 560, ctx.currentTime);
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.14, ctx.currentTime + 0.04);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start();
+    this.pourOsc = osc;
+    this.pourGain = gain;
+  }
+
+  public updatePourPitch(progress01: number): void {
+    if (!this.ctx || !this.pourOsc) return;
+    const clamped = Math.max(0, Math.min(1, progress01));
+    this.pourOsc.frequency.setTargetAtTime(220 + clamped * 560, this.ctx.currentTime, 0.025);
+  }
+
+  public stopPourTone(): void {
+    const osc = this.pourOsc;
+    const gain = this.pourGain;
+    this.pourOsc = null;
+    this.pourGain = null;
+    if (!osc || !gain || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    try {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setTargetAtTime(0.0001, now, 0.015);
+      osc.stop(now + 0.06);
+      window.setTimeout(() => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // Ignore already disconnected nodes
+        }
+      }, 90);
+    } catch {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore
+      }
+    }
   }
 
   public haptic(ms: number | number[] = 12): void {

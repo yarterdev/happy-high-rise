@@ -1165,6 +1165,117 @@ export class GameManager {
     return true;
   }
 
+  public static readonly AUTO_STOCK_INTERVAL_SEC = 10;
+  private autoStockAccumSec = 0;
+
+  /**
+   * Completes a tactile restocking minigame on `(floorIndex, tier)`:
+   * fills stock to maxQuantity, applies earned qualityMultiplier, awards any bonus Crystals,
+   * increments minigamesCompleted, advances restock_tier missions, and saves immediately.
+   */
+  public completeRestockMinigame(
+    floorIndex: number,
+    tier: 1 | 2 | 3,
+    qualityMultiplier: number,
+    bonusCrystals = 0,
+  ): boolean {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || !this.isCommercialFloor(floor)) return false;
+    const stockTier = floor.stockTiers[tier - 1];
+    if (!stockTier) return false;
+
+    stockTier.restocking = false;
+    stockTier.restockRemainingSec = 0;
+    stockTier.currentQuantity = stockTier.maxQuantity;
+    stockTier.qualityMultiplier = Math.max(1.0, qualityMultiplier);
+
+    this.state.minigamesCompleted += 1;
+    if (bonusCrystals > 0) {
+      this.state.crystals += Math.floor(bonusCrystals);
+      this.emit("crystalsChanged", this.state.crystals);
+    }
+
+    for (const m of this.state.missions) {
+      if (!m.completed && m.targetType === "restock_tier") {
+        m.progress = Math.min(m.targetCount, m.progress + 1);
+        if (m.progress >= m.targetCount) m.completed = true;
+      }
+    }
+
+    this.checkAchievements();
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  /**
+   * Advances the 10s Auto-Stock loop across all built commercial floors with autoStockEnabled.
+   * Explicitly skips `skipTarget` while the player is actively playing that tier's minigame.
+   */
+  public tickAutoStock(
+    wholeSec: number,
+    skipTarget?: { floorIndex: number; tier: number } | null,
+  ): Array<{ floorIndex: number; floorName: string; tier: 1 | 2 | 3 }> {
+    this.autoStockAccumSec += Math.max(0, wholeSec);
+    if (this.autoStockAccumSec < GameManager.AUTO_STOCK_INTERVAL_SEC) {
+      return [];
+    }
+    this.autoStockAccumSec %= GameManager.AUTO_STOCK_INTERVAL_SEC;
+
+    const restocked: Array<{ floorIndex: number; floorName: string; tier: 1 | 2 | 3 }> = [];
+    let changed = false;
+
+    for (const floor of this.state.floors) {
+      if (
+        !this.isCommercialFloor(floor) ||
+        floor.constructionRemainingSec > 0 ||
+        !floor.autoStockEnabled ||
+        !this.canUseAutoStock(floor)
+      ) {
+        continue;
+      }
+
+      for (let i = 0; i < floor.stockTiers.length; i++) {
+        const st = floor.stockTiers[i];
+        if (!this.isTierUnlocked(floor, i as 0 | 1 | 2)) continue;
+        if (st.currentQuantity > 0 || st.restocking) continue;
+        if (skipTarget && skipTarget.floorIndex === floor.floorIndex && skipTarget.tier === st.tier) {
+          continue;
+        }
+        const currentCoins = this.getCoins();
+        const cost = BigNumber.fromNumber(st.restockCost);
+        if (!currentCoins.gte(cost)) continue;
+
+        this.state.coins = currentCoins.subtract(cost).toJSON();
+        st.currentQuantity = st.maxQuantity;
+        st.qualityMultiplier = 1.0;
+        st.restocking = false;
+        st.restockRemainingSec = 0;
+        changed = true;
+
+        for (const m of this.state.missions) {
+          if (!m.completed && m.targetType === "restock_tier") {
+            m.progress = Math.min(m.targetCount, m.progress + 1);
+            if (m.progress >= m.targetCount) m.completed = true;
+          }
+        }
+        restocked.push({ floorIndex: floor.floorIndex, floorName: floor.name, tier: st.tier });
+        break;
+      }
+    }
+
+    if (changed) {
+      this.emit("coinsChanged", this.getCoins());
+      this.emit("stateChanged", this.state);
+      this.saveManager.saveNow();
+    }
+    return restocked;
+  }
+
+  public getAutoStockAccumSec(): number {
+    return this.autoStockAccumSec;
+  }
+
   public processAmbientSale(floorIndex: number): { coinsEarned: number; tier: number } | null {
     const floor = this.getFloor(floorIndex);
     if (!floor || !this.isCommercialFloor(floor) || floor.constructionRemainingSec > 0) {

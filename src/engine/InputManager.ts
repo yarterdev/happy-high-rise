@@ -103,7 +103,8 @@ export class InputManager {
   }
 
   private handlePointerDown(e: PointerEvent): void {
-    if (this.camera.isPaused()) return;
+    const hasMinigame = this.minigameInterceptor !== null;
+    if (!hasMinigame && this.camera.isPaused()) return;
     if (this.activePointerId !== null) return;
 
     const pt = this.stage.screenToLogical(e.clientX, e.clientY);
@@ -124,6 +125,9 @@ export class InputManager {
     if (this.minigameInterceptor?.onDown?.(pt, e.pointerId)) {
       this.intercepted = true;
       this.activeInterceptor = this.minigameInterceptor;
+    } else if (hasMinigame) {
+      // Swallow stray taps while a minigame owns top Z-order
+      this.intercepted = true;
     } else if (this.elevatorInterceptor?.onDown?.(pt, e.pointerId)) {
       this.intercepted = true;
       this.activeInterceptor = this.elevatorInterceptor;
@@ -132,7 +136,8 @@ export class InputManager {
 
   private handlePointerMove(e: PointerEvent): void {
     if (this.activePointerId !== e.pointerId) return;
-    if (this.camera.isPaused()) {
+    const isMinigame = this.activeInterceptor !== null && this.activeInterceptor === this.minigameInterceptor;
+    if (!isMinigame && this.camera.isPaused()) {
       const active = this.activeInterceptor;
       const pt = this.stage.screenToLogical(e.clientX, e.clientY);
       this.releasePointer(e.pointerId);
@@ -196,7 +201,7 @@ export class InputManager {
   }
 
   private handleWheel(e: WheelEvent): void {
-    if (this.camera.isPaused()) return;
+    if (this.minigameInterceptor !== null || this.camera.isPaused()) return;
     e.preventDefault();
     const rect = this.stage.canvas.getBoundingClientRect();
     const scale = rect.height > 0 ? rect.height / 384 : 1;

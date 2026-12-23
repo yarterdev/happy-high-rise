@@ -9,6 +9,7 @@ import type { ModalManager } from "./ModalManager";
 export interface OpenCommercialInspectOptions {
   modalManager: ModalManager;
   floorIndex: number;
+  onStartRestock?: (floorIndex: number, tier: 1 | 2 | 3) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -28,7 +29,7 @@ function formatShortTime(seconds: number): string {
  * - Red [X] close button strictly unsubscribing all listeners
  */
 export function openCommercialInspectModal(options: OpenCommercialInspectOptions): void {
-  const { modalManager, floorIndex, onToast } = options;
+  const { modalManager, floorIndex, onStartRestock, onToast } = options;
   const gm = GameManager.getInstance();
 
   let renaming = false;
@@ -365,7 +366,8 @@ export function openCommercialInspectModal(options: OpenCommercialInspectOptions
 
         const stats = document.createElement("small");
         stats.className = "hhr-nbr-sub";
-        stats.textContent = `${t("com.stocked", { qty: tier.currentQuantity, max: tier.maxQuantity })} • ${tier.unitValue}c/ea`;
+        const qSuffix = tier.qualityMultiplier > 1 ? ` • ${tier.qualityMultiplier.toFixed(1)}x` : "";
+        stats.textContent = `${t("com.stocked", { qty: tier.currentQuantity, max: tier.maxQuantity })} • ${tier.unitValue}c/ea${qSuffix}`;
         left.appendChild(stats);
       }
 
@@ -386,6 +388,12 @@ export function openCommercialInspectModal(options: OpenCommercialInspectOptions
           btn.classList.add("is-amber");
           btn.textContent = `${t("shop.restock")} ${tier.restockCost}c`;
           btn.addEventListener("click", () => {
+            if (onStartRestock) {
+              AudioManager.getInstance().playTap();
+              AudioManager.getInstance().haptic(8);
+              onStartRestock(floorIndex, tier.tier);
+              return;
+            }
             if (!gm.startRestockTier(floorIndex, tier.tier)) {
               AudioManager.getInstance().playError();
               showStatus(t("res.not_enough_coins", { cost: tier.restockCost }));

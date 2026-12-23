@@ -210,6 +210,21 @@ export const es: Record<LocaleKey, string> = {
   "com.dream_reward_toast": "¡Empleo soñado! +2 Cristales",
   "com.need_crystals": "Faltan {cost} Cristales",
 
+  // Minijuegos de reposición (Paso 8)
+  "mg.pour_title": "SERVIR CAFÉ",
+  "mg.pour_hint": "MANTEN / SUELTA EN LA LINEA",
+  "mg.pour_perfect": "¡VERTIDO PERFECTO! ¡2.0x!",
+  "mg.pour_overflow": "¡DERRAME! 1.0x",
+  "mg.pour_good": "¡BIEN! 1.0x",
+  "mg.clean_title": "LIMPIEZA TOTAL",
+  "mg.clean_hint": "¡FROTA LAS 5 MANCHAS!",
+  "mg.clean_perfect": "¡RELUCIENTE! 1.5x + 1 CRISTAL!",
+  "mg.sort_title": "ORDENAR CAJAS",
+  "mg.sort_hint": "ARRASTRA A SU ESTANTE",
+  "mg.sort_perfect": "¡SÚPER STOCK! ¡VALOR 2.0x!",
+  "mg.time_up": "¡TIEMPO! 1.0x",
+  "mg.auto_stocked": "¡AUTO-STOCK!",
+
   // Estado
   "status.ok": "OK",
   "status.cancel": "Cancelar",
