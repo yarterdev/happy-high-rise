@@ -54,6 +54,7 @@ export function createStarterState(): SaveState {
       workSlotIndex: 0,
       dreamJobFloorId: cafeFloorId,
       dreamJobActive: true,
+      dreamJobRewarded: true,
       relationshipStatus: "roommates",
       partnerId: "nbr_biscuit",
       skills: {
@@ -645,6 +646,7 @@ export class GameManager {
     const totalSec = BigNumber.constructionSeconds(builtCount);
 
     let name: string;
+    let floorId = `floor_${category}_${nextIndex}_${Date.now()}`;
     let spriteKey: string;
     let stockTiers: FloorData["stockTiers"] = [];
 
@@ -691,6 +693,10 @@ export class GameManager {
         catCount < preset.names.length
           ? baseName
           : `${baseName} ${Math.floor(catCount / preset.names.length) + 1}`;
+      const canonicalId = `floor_${baseName.toLowerCase().replace(/\s+/g, "_")}`;
+      if (!this.state.floors.some((f) => f.id === canonicalId)) {
+        floorId = canonicalId;
+      }
       spriteKey = preset.sprite;
       const mult = 1 + builtCount * 0.12;
       stockTiers = [1, 2, 3].map((t) => ({
@@ -708,7 +714,7 @@ export class GameManager {
     }
 
     const newFloor: FloorData = {
-      id: `floor_${category}_${nextIndex}_${Date.now()}`,
+      id: floorId,
       floorIndex: nextIndex,
       type: category,
       name,
@@ -963,5 +969,229 @@ export class GameManager {
       floor_neon_arcade: "NEON ARCADE",
     };
     return knownPresets[neighbor.dreamJobFloorId] ?? "WHISKER CAFE";
+  }
+
+  /** Scaling 1–5 Crystal cost for instant construction finish (HURRY). */
+  public static getHurryCrystalCost(remainingSec: number): number {
+    if (remainingSec <= 0) return 0;
+    return Math.max(1, Math.min(5, Math.ceil(remainingSec / 1800)));
+  }
+
+  public isCommercialFloor(floor: FloorData): boolean {
+    return floor.type !== "cargo_bay" && floor.type !== "lobby" && floor.type !== "residential";
+  }
+
+  public hurryConstruction(floorIndex: number): boolean {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || floor.constructionRemainingSec <= 0) return false;
+    const cost = GameManager.getHurryCrystalCost(floor.constructionRemainingSec);
+    if (!this.spendCrystals(cost)) return false;
+
+    floor.constructionRemainingSec = 0;
+    this.addTowerTalkPost({
+      id: `post_hurry_${floor.floorIndex}_${Date.now()}`,
+      authorName: "Mayor Cat",
+      authorSpecies: "mayor_cat",
+      textKey: "towertalk.floor_built",
+      params: { floor: floor.name },
+      timestampMs: Date.now(),
+      read: false,
+      floorIndex: floor.floorIndex,
+    });
+    this.checkAchievements();
+    this.emit("floorCompleted", floor);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public getUnemployedNeighbors(): NeighborData[] {
+    return this.state.neighbors.filter((n) => n.workFloorIndex === null);
+  }
+
+  public assignWorker(
+    floorIndex: number,
+    slotIndex: 0 | 1 | 2,
+    neighborId: string,
+  ): { ok: boolean; dreamBonusAwarded: boolean } {
+    const floor = this.getFloor(floorIndex);
+    const neighbor = this.getNeighbor(neighborId);
+    if (!floor || !neighbor || !this.isCommercialFloor(floor)) {
+      return { ok: false, dreamBonusAwarded: false };
+    }
+
+    // Clear previous occupant in this slot
+    const prevId = floor.workerIds[slotIndex];
+    if (prevId && prevId !== neighborId) {
+      const prev = this.getNeighbor(prevId);
+      if (prev) {
+        prev.workFloorIndex = null;
+        prev.workSlotIndex = null;
+        prev.dreamJobActive = false;
+      }
+    }
+
+    // Clear neighbor's old job slot if any
+    if (neighbor.workFloorIndex !== null && neighbor.workSlotIndex !== null) {
+      const oldFloor = this.getFloor(neighbor.workFloorIndex);
+      if (oldFloor) {
+        oldFloor.workerIds[neighbor.workSlotIndex] = null;
+      }
+    }
+
+    floor.workerIds[slotIndex] = neighbor.id;
+    neighbor.workFloorIndex = floor.floorIndex;
+    neighbor.workSlotIndex = slotIndex;
+    neighbor.dreamJobActive = neighbor.dreamJobFloorId === floor.id;
+
+    let dreamBonusAwarded = false;
+    if (neighbor.dreamJobActive && !neighbor.dreamJobRewarded) {
+      neighbor.dreamJobRewarded = true;
+      dreamBonusAwarded = true;
+      this.state.crystals += 2;
+      this.emit("crystalsChanged", this.state.crystals);
+    }
+
+    for (const m of this.state.missions) {
+      if (!m.completed && m.targetType === "hire_worker") {
+        m.progress = Math.min(m.targetCount, m.progress + 1);
+        if (m.progress >= m.targetCount) m.completed = true;
+      }
+    }
+
+    this.recomputeCoupleBonuses();
+    this.checkAchievements();
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return { ok: true, dreamBonusAwarded };
+  }
+
+  public unassignWorker(floorIndex: number, slotIndex: 0 | 1 | 2): boolean {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || !this.isCommercialFloor(floor)) return false;
+    const workerId = floor.workerIds[slotIndex];
+    if (!workerId) return false;
+
+    const worker = this.getNeighbor(workerId);
+    if (worker) {
+      worker.workFloorIndex = null;
+      worker.workSlotIndex = null;
+      worker.dreamJobActive = false;
+    }
+    floor.workerIds[slotIndex] = null;
+    this.recomputeCoupleBonuses();
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public isTierUnlocked(floor: FloorData, tierIndex: 0 | 1 | 2): boolean {
+    return floor.workerIds[tierIndex] !== null || floor.hasManager;
+  }
+
+  public startRestockTier(floorIndex: number, tier: 1 | 2 | 3): boolean {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || !this.isCommercialFloor(floor) || floor.constructionRemainingSec > 0) {
+      return false;
+    }
+    const idx = (tier - 1) as 0 | 1 | 2;
+    const stockTier = floor.stockTiers[idx];
+    if (!stockTier || stockTier.currentQuantity > 0 || stockTier.restocking) return false;
+    if (!this.isTierUnlocked(floor, idx)) return false;
+    if (!this.spendCoins(stockTier.restockCost)) return false;
+
+    stockTier.restocking = true;
+    stockTier.restockRemainingSec = stockTier.restockDurationSec;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public tickRestockTimers(wholeSec: number): boolean {
+    let completedAny = false;
+    for (const floor of this.state.floors) {
+      if (!this.isCommercialFloor(floor)) continue;
+      for (const tier of floor.stockTiers) {
+        if (!tier.restocking) continue;
+        tier.restockRemainingSec = Math.max(0, tier.restockRemainingSec - wholeSec);
+        if (tier.restockRemainingSec <= 0) {
+          tier.restocking = false;
+          tier.currentQuantity = tier.maxQuantity;
+          completedAny = true;
+          for (const m of this.state.missions) {
+            if (!m.completed && m.targetType === "restock_tier") {
+              m.progress = Math.min(m.targetCount, m.progress + 1);
+              if (m.progress >= m.targetCount) m.completed = true;
+            }
+          }
+        }
+      }
+    }
+    if (completedAny) {
+      this.emit("stateChanged", this.state);
+      this.saveManager.saveNow();
+    }
+    return completedAny;
+  }
+
+  public buyFloorManager(floorIndex: number): boolean {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || !this.isCommercialFloor(floor) || floor.hasManager) return false;
+    if (!this.spendCrystals(15)) return false;
+    floor.hasManager = true;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public canUseAutoStock(floor: FloorData): boolean {
+    if (!this.isCommercialFloor(floor)) return false;
+    if (floor.hasManager) return true;
+    const cat = floor.type as CommercialCategory;
+    return floor.workerIds.some((id) => {
+      if (!id) return false;
+      const w = this.getNeighbor(id);
+      return Boolean(w && (w.skills[cat] ?? 0) >= 10);
+    });
+  }
+
+  public toggleAutoStock(floorIndex: number): boolean {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || !this.isCommercialFloor(floor)) return false;
+    if (!floor.autoStockEnabled && !this.canUseAutoStock(floor)) return false;
+    floor.autoStockEnabled = !floor.autoStockEnabled;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public processAmbientSale(floorIndex: number): { coinsEarned: number; tier: number } | null {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || !this.isCommercialFloor(floor) || floor.constructionRemainingSec > 0) {
+      return null;
+    }
+    const cat = floor.type as CommercialCategory;
+    const availableTiers = floor.stockTiers.filter((st, idx) => {
+      if (st.currentQuantity <= 0) return false;
+      return floor.workerIds[idx] !== null || floor.hasManager;
+    });
+    if (availableTiers.length === 0) return null;
+
+    const chosen = availableTiers[Math.floor(Math.random() * availableTiers.length)];
+    chosen.currentQuantity = Math.max(0, chosen.currentQuantity - 1);
+
+    const workerId = floor.workerIds[chosen.tier - 1];
+    const worker = workerId ? this.getNeighbor(workerId) : undefined;
+    const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
+    const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
+    const coupleFactor = floor.coupleBonusActive ? 1.25 : 1.0;
+    const levelFactor = 1 + (floor.level - 1) * 0.2;
+
+    const coinsEarned = Math.max(
+      1,
+      Math.round(chosen.unitValue * chosen.qualityMultiplier * skillFactor * dreamFactor * coupleFactor * levelFactor),
+    );
+    this.addCoins(coinsEarned);
+    return { coinsEarned, tier: chosen.tier };
   }
 }

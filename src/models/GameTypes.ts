@@ -53,6 +53,8 @@ export interface NeighborData {
   workSlotIndex: number | null;
   dreamJobFloorId: string;
   dreamJobActive: boolean;
+  /** Tracks whether the one-time +2 Crystals Dream Job bonus was already awarded. */
+  dreamJobRewarded?: boolean;
   relationshipStatus: RelationshipStatus;
   partnerId: string | null;
   skills: Record<CommercialCategory, number>;

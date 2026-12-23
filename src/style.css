@@ -688,3 +688,129 @@ body.large-text #modal-root {
   color: #f7c948;
 }
 
+/* --- Step 7: Commercial Inspect Modal --- */
+.hhr-com-modal {
+  width: 94%;
+  max-height: 90%;
+  gap: calc(5px * var(--ui-scale));
+}
+
+.hhr-worker-row {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(5px * var(--ui-scale));
+  background: #1b2540;
+  border: 2px solid #334873;
+  border-radius: 3px;
+}
+
+.hhr-worker-thumb {
+  position: relative;
+  flex-shrink: 0;
+  width: calc(24px * var(--ui-scale));
+  height: calc(32px * var(--ui-scale));
+  background: #273457;
+  border: 1px solid var(--ink-outline);
+}
+
+.hhr-worker-species {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: calc(16px * var(--ui-scale));
+  height: calc(22px * var(--ui-scale));
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hhr-worker-hat {
+  position: absolute;
+  left: 50%;
+  bottom: calc((1 + 22 - 4 - var(--hat-head-offset, 0)) * var(--ui-scale));
+  width: calc(14px * var(--ui-scale));
+  height: calc(10px * var(--ui-scale));
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hhr-worker-picker {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale));
+  background: #101729;
+  border: 1px solid var(--cyan-bevel);
+  border-radius: 3px;
+}
+
+.hhr-cand-btn {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  width: 100%;
+  text-align: left;
+  padding: calc(3px * var(--ui-scale)) calc(5px * var(--ui-scale));
+  background: #1d2845;
+  color: #fff6e5;
+  border: 2px solid #30446e;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.hhr-cand-btn.is-dream {
+  border-color: var(--gold-highlight);
+}
+
+.hhr-tier-card {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  padding: calc(5px * var(--ui-scale));
+  background: #1b2540;
+  border: 2px solid #334873;
+  border-radius: 3px;
+}
+
+.hhr-tier-card.is-locked {
+  opacity: 0.65;
+}
+
+.hhr-stock-bar {
+  width: 100%;
+  height: calc(6px * var(--ui-scale));
+  background: #0d1424;
+  border: 1px solid var(--ink-outline);
+  overflow: hidden;
+}
+
+.hhr-stock-bar-fill {
+  height: 100%;
+  background: var(--emerald-button);
+}
+
+.hhr-restock-btn {
+  min-width: calc(64px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(5px * var(--ui-scale));
+}
+
+.hhr-mini-btn.is-amber {
+  background: #c77d2e;
+  color: #fff6e5;
+}
+
+.hhr-mini-btn:disabled {
+  opacity: 0.78;
+  cursor: default;
+}
+
+.hhr-com-upgrades {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+  margin-top: calc(2px * var(--ui-scale));
+}
+
+

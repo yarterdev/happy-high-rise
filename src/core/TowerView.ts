@@ -18,13 +18,16 @@ import {
   updateFloatingPopups,
   type FloatingPopup,
 } from "../entities/NPCEntity";
+import { CommercialFloor } from "../floors/CommercialFloor";
 import { FloorRenderer } from "../floors/FloorRenderer";
 import { ResidentialFloor } from "../floors/ResidentialFloor";
 import { BigNumber } from "../models/BigNumber";
+import { ALL_SPECIES } from "../models/GameTypes";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { t } from "../systems/I18n";
 import { openAddLevelModal } from "../ui/AddLevelModal";
+import { openCommercialInspectModal } from "../ui/CommercialInspectModal";
 import { openFloorRenameModal } from "../ui/FloorRenameModal";
 import type { ModalManager } from "../ui/ModalManager";
 import { openResidentialInspectModal } from "../ui/ResidentialInspectModal";
@@ -49,10 +52,18 @@ interface FloorVisitor {
   browseRemainingSec: number;
 }
 
+interface AmbientCustomer {
+  entity: NPCEntity;
+  floorIndex: number;
+  phase: "entering" | "buying" | "leaving";
+  buyWaitSec: number;
+}
+
 /**
  * Coordinates rendering and hit-testing for the vertical tower cross-section,
- * left 36px shaft, pacing animal Neighbors, delivered floor visitors, manual
- * ElevatorSystem, floating gold ADD LEVEL button, popups, and lightweight HUD shell.
+ * left 36px shaft, pacing animal Neighbors, delivered floor visitors, ambient
+ * shoppers, manual ElevatorSystem, floating gold ADD LEVEL button, popups,
+ * and lightweight HUD shell.
  */
 export class TowerView {
   private readonly assets: AssetLoader;
@@ -63,6 +74,7 @@ export class TowerView {
   private readonly elevatorSystem: ElevatorSystem;
   private readonly npcEntities = new Map<string, NPCEntity>();
   private readonly floorVisitors: FloorVisitor[] = [];
+  private readonly ambientCustomers: AmbientCustomer[] = [];
   private readonly popups: FloatingPopup[] = [];
   private readonly cleanups: Array<() => void> = [];
 
@@ -71,6 +83,8 @@ export class TowerView {
   private toastText: string | null = null;
   private toastTimerSec = 0;
   private coupleHeartTimerSec = 2.5;
+  private ambientShopTimerSec = 4.5;
+  private ambientSeq = 1;
 
   // Dynamic rect for floating ADD LEVEL button (matching Tiny Death Star top-center slot)
   private readonly addLevelRect: Rect = { x: 56, y: TOP_HUD_HEIGHT + 6, w: 140, h: 30 };
@@ -155,6 +169,37 @@ export class TowerView {
           this.openBuildModal();
           return true;
         }
+
+        // Check visible scaffolding HURRY buttons & commercial yellow action buttons
+        const gm = GameManager.getInstance();
+        for (const floor of gm.getState().floors) {
+          const sy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(floor.floorIndex));
+          if (!this.floorRenderer.isVisible(sy)) continue;
+
+          if (floor.constructionRemainingSec > 0) {
+            const hr = CommercialFloor.getHurryButtonRect(sy);
+            if (pointInRect(pt, hr)) {
+              const cost = GameManager.getHurryCrystalCost(floor.constructionRemainingSec);
+              if (gm.hurryConstruction(floor.floorIndex)) {
+                AudioManager.getInstance().playPerfect();
+                AudioManager.getInstance().haptic(14);
+                this.showToast(`F${floor.floorIndex} - ${floor.name}`);
+              } else {
+                AudioManager.getInstance().playError();
+                this.showToast(t("com.need_crystals", { cost }));
+              }
+              return true;
+            }
+          } else if (gm.isCommercialFloor(floor) && CommercialFloor.getActionType(floor)) {
+            const ar = CommercialFloor.getActionButtonRect(sy);
+            if (pointInRect(pt, ar)) {
+              AudioManager.getInstance().playTap();
+              AudioManager.getInstance().haptic(10);
+              this.openCommercialModal(floor.floorIndex);
+              return true;
+            }
+          }
+        }
         return false;
       }),
     );
@@ -179,6 +224,11 @@ export class TowerView {
           return true;
         }
 
+        if (gm.isCommercialFloor(floor) && floor.constructionRemainingSec <= 0) {
+          this.openCommercialModal(floor.floorIndex);
+          return true;
+        }
+
         if (floor.type !== "cargo_bay" && floor.type !== "lobby") {
           openFloorRenameModal({
             modalManager: this.modalManager,
@@ -199,6 +249,14 @@ export class TowerView {
       modalManager: this.modalManager,
       floorIndex,
       initialTab,
+      onToast: (msg) => this.showToast(msg),
+    });
+  }
+
+  public openCommercialModal(floorIndex: number): void {
+    openCommercialInspectModal({
+      modalManager: this.modalManager,
+      floorIndex,
       onToast: (msg) => this.showToast(msg),
     });
   }
@@ -320,10 +378,79 @@ export class TowerView {
       }
     }
 
+    // Ambient customers buying stock on built & stocked commercial floors
+    const gm = GameManager.getInstance();
+    this.ambientShopTimerSec -= dtSec;
+    if (this.ambientShopTimerSec <= 0) {
+      this.ambientShopTimerSec = 5.0 + Math.random() * 4.0;
+      const openStocked = gm.getState().floors.filter(
+        (f) =>
+          gm.isCommercialFloor(f) &&
+          f.constructionRemainingSec <= 0 &&
+          f.stockTiers.some((st, idx) => st.currentQuantity > 0 && (f.workerIds[idx] !== null || f.hasManager)),
+      );
+      if (openStocked.length > 0 && this.ambientCustomers.length < 4) {
+        const target = openStocked[Math.floor(Math.random() * openStocked.length)];
+        const species = ALL_SPECIES[Math.floor(Math.random() * ALL_SPECIES.length)];
+        const shopper = new NPCEntity({
+          id: `shop_${this.ambientSeq++}`,
+          speciesKey: species,
+          floorIndex: target.floorIndex,
+          localX: -6,
+          walkSpeedPxPerSec: 17,
+        });
+        shopper.startWalkingFromDoorway(-6, 54 + Math.random() * 76);
+        this.ambientCustomers.push({
+          entity: shopper,
+          floorIndex: target.floorIndex,
+          phase: "entering",
+          buyWaitSec: 1.0,
+        });
+      }
+    }
+
+    for (let i = this.ambientCustomers.length - 1; i >= 0; i--) {
+      const cust = this.ambientCustomers[i];
+      if (cust.phase === "entering") {
+        cust.entity.updatePacing(dtSec);
+        if (!cust.entity.walking) {
+          cust.phase = "buying";
+          cust.buyWaitSec = 0.8 + Math.random() * 0.6;
+        }
+      } else if (cust.phase === "buying") {
+        cust.entity.updateIdleOnly(dtSec);
+        cust.buyWaitSec -= dtSec;
+        if (cust.buyWaitSec <= 0) {
+          const sale = gm.processAmbientSale(cust.floorIndex);
+          if (sale) {
+            const topY = Camera.getFloorTopWorldY(cust.floorIndex);
+            this.spawnPopup({
+              kind: "text",
+              x: SHAFT_WIDTH + Math.round(cust.entity.localX),
+              y: topY + 34,
+              text: `+${sale.coinsEarned}`,
+              color: PALETTE.goldHighlight,
+              durationSec: 1.15,
+              worldSpace: true,
+            });
+          }
+          cust.phase = "leaving";
+          cust.entity.setWalkTarget(-12);
+        }
+      } else {
+        const leaveSpeed = 16;
+        cust.entity.localX -= leaveSpeed * dtSec;
+        cust.entity.facingLeft = true;
+        cust.entity.advanceBounce(dtSec, true, leaveSpeed);
+        if (cust.entity.localX <= -10) {
+          this.ambientCustomers.splice(i, 1);
+        }
+      }
+    }
+
     updateFloatingPopups(this.popups, dtSec);
 
     // Gentle periodic floating hearts on residential floors housing a Couple
-    const gm = GameManager.getInstance();
     this.coupleHeartTimerSec -= dtSec;
     if (this.coupleHeartTimerSec <= 0) {
       this.coupleHeartTimerSec = gm.getState().settings.reducedMotion ? 5.5 : 3.2;
@@ -413,7 +540,7 @@ export class TowerView {
       }
     }
 
-    // 5. Render pacing animal Neighbors & delivered visitors strictly clipped to room interiors (never in shaft)
+    // 5. Render pacing animal Neighbors, visitors & ambient shoppers strictly clipped to room interiors
     ctx.save();
     ctx.beginPath();
     ctx.rect(SHAFT_WIDTH, 0, FLOOR_WIDTH, VIEWPORT_H);
@@ -432,7 +559,21 @@ export class TowerView {
       visitor.entity.renderOnFloor(ctx, this.assets, floorSy, reducedMotion);
     }
 
+    // 5c. Render ambient customers buying stock inside open commercial shops
+    for (const cust of this.ambientCustomers) {
+      const floorSy = builtVisibleFloors.get(cust.floorIndex);
+      if (floorSy === undefined) continue;
+      cust.entity.renderOnFloor(ctx, this.assets, floorSy, reducedMotion);
+    }
+
     ctx.restore();
+
+    // 5d. Render yellow right-side Commercial action buttons (alert_excl / stock_box) above NPCs
+    for (const floor of sortedFloors) {
+      const sy = builtVisibleFloors.get(floor.floorIndex);
+      if (sy === undefined) continue;
+      this.floorRenderer.renderCommercialActionButton(ctx, floor, sy);
+    }
 
     // 6. Render waiting Lobby VIPs, 30x46px cab + sliding doors, and riding passenger
     this.elevatorSystem.renderWorld(ctx, reducedMotion);
@@ -554,6 +695,7 @@ export class TowerView {
     this.elevatorSystem.destroy();
     this.npcEntities.clear();
     this.floorVisitors.length = 0;
+    this.ambientCustomers.length = 0;
     this.popups.length = 0;
     for (const off of this.cleanups) off();
     this.cleanups.length = 0;

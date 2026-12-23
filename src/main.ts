@@ -131,6 +131,7 @@ function tickConstructionTimers(dtSec: number): void {
   if (completedAny) {
     gm.saveManager.saveNow();
   }
+  gm.tickRestockTimers(wholeSec);
 }
 
 function frame(nowMs: number): void {
