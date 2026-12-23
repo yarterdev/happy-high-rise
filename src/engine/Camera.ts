@@ -1,14 +1,201 @@
+import { BOTTOM_HUD_HEIGHT, FLOOR_HEIGHT, TOP_HUD_HEIGHT, VIEWPORT_H } from "../config/ThemeConstants";
+import { GameManager } from "../systems/GameManager";
+
+/** Space left above the top built floor so the floating gold ADD LEVEL button sits cleanly in open sky. */
+export const ADD_LEVEL_HEADROOM = FLOOR_HEIGHT; // 68px
+
 /**
- * Placeholder shell for Step 4 vertical touch-drag Camera.
+ * Vertical touch-drag tower camera with dynamic floor-bounds clamping,
+ * smooth velocity inertia, `panToFloor()`, and automatic modal pause.
  */
 export class Camera {
+  private y = 0;
+  private velocityY = 0;
+  private targetY: number | null = null;
   private paused = false;
+  private isDragging = false;
+  private isModalOpenFn: () => boolean;
+  private getReducedMotionFn: () => boolean;
+
+  constructor(
+    options: {
+      isModalOpen?: () => boolean;
+      getReducedMotion?: () => boolean;
+    } = {},
+  ) {
+    this.isModalOpenFn = options.isModalOpen ?? (() => false);
+    this.getReducedMotionFn = options.getReducedMotion ?? (() => false);
+    // Start cleanly showing Cargo Bay (-1), Arrivals (0), Cozy Paw Apts (1), Whisker Cafe (2) & ADD LEVEL slot
+    const { maxY } = this.getBounds();
+    this.y = maxY;
+  }
 
   public setPaused(paused: boolean): void {
     this.paused = paused;
+    if (paused) {
+      this.velocityY = 0;
+      this.isDragging = false;
+    }
   }
 
   public isPaused(): boolean {
-    return this.paused;
+    return this.paused || this.isModalOpenFn();
+  }
+
+  public getY(): number {
+    return this.y;
+  }
+
+  /**
+   * Logical world Y of a floor's top edge (header bar).
+   * Floor 0 (Arrivals) = 0, Floor 1 = -68, Floor 2 = -136, Floor -1 = +68.
+   */
+  public static getFloorTopWorldY(floorIndex: number): number {
+    return -floorIndex * FLOOR_HEIGHT;
+  }
+
+  public worldToScreenY(worldY: number): number {
+    return Math.round(worldY - this.y);
+  }
+
+  public screenToWorldY(screenY: number): number {
+    return screenY + this.y;
+  }
+
+  /**
+   * Dynamic vertical scroll bounds derived directly from GameManager's
+   * getMinFloorIndex() and getMaxFloorIndex().
+   */
+  public getBounds(): { minY: number; maxY: number } {
+    const gm = GameManager.getInstance();
+    const minFloor = gm.getMinFloorIndex();
+    const maxFloor = gm.getMaxFloorIndex();
+    const playTop = TOP_HUD_HEIGHT;
+    const playBottom = VIEWPORT_H - BOTTOM_HUD_HEIGHT;
+
+    // Lowest floor's bottom slab rests flush on playBottom (360)
+    const lowestBottomWorldY = (-minFloor + 1) * FLOOR_HEIGHT;
+    const maxY = lowestBottomWorldY - playBottom;
+
+    // Highest floor plus ADD_LEVEL_HEADROOM sits cleanly below playTop (20)
+    const highestTopWorldY = -maxFloor * FLOOR_HEIGHT - ADD_LEVEL_HEADROOM;
+    const minY = highestTopWorldY - playTop;
+
+    if (minY > maxY) {
+      return { minY: maxY, maxY };
+    }
+    return { minY, maxY };
+  }
+
+  public clamp(): void {
+    const { minY, maxY } = this.getBounds();
+    if (this.y < minY) {
+      this.y = minY;
+      this.velocityY = 0;
+    } else if (this.y > maxY) {
+      this.y = maxY;
+      this.velocityY = 0;
+    }
+  }
+
+  public beginDrag(): void {
+    if (this.isPaused()) return;
+    this.isDragging = true;
+    this.velocityY = 0;
+    this.targetY = null;
+  }
+
+  /**
+   * Scroll vertically by logical pointer deltaY (finger dragging DOWN moves view UP -> subtract dy).
+   */
+  public dragBy(deltaScreenY: number, dtSec: number): void {
+    if (this.isPaused()) return;
+    const { minY, maxY } = this.getBounds();
+    this.targetY = null;
+    this.y = Math.max(minY, Math.min(maxY, this.y - deltaScreenY));
+
+    if (dtSec > 0.001 && !this.getReducedMotionFn()) {
+      const instantVel = -deltaScreenY / dtSec;
+      // Exponential velocity smoothing for responsive thumb fling inertia
+      this.velocityY = this.velocityY * 0.45 + instantVel * 0.55;
+      const maxSpeed = 1400;
+      this.velocityY = Math.max(-maxSpeed, Math.min(maxSpeed, this.velocityY));
+    } else {
+      this.velocityY = 0;
+    }
+  }
+
+  public endDrag(): void {
+    this.isDragging = false;
+    if (this.getReducedMotionFn()) {
+      this.velocityY = 0;
+    }
+  }
+
+  /**
+   * Smoothly scrolls so `floorIndex` is centered nicely inside the visible playfield.
+   */
+  public panToFloor(floorIndex: number, immediate = false): void {
+    const { minY, maxY } = this.getBounds();
+    const playCenter = (TOP_HUD_HEIGHT + (VIEWPORT_H - BOTTOM_HUD_HEIGHT)) / 2;
+    const floorCenterWorldY = Camera.getFloorTopWorldY(floorIndex) + FLOOR_HEIGHT / 2;
+    const clampedTarget = Math.max(minY, Math.min(maxY, floorCenterWorldY - playCenter));
+    this.velocityY = 0;
+    if (immediate || this.getReducedMotionFn()) {
+      this.y = clampedTarget;
+      this.targetY = null;
+    } else {
+      this.targetY = clampedTarget;
+    }
+  }
+
+  public scrollByWheel(deltaYLogical: number): void {
+    if (this.isPaused()) return;
+    const { minY, maxY } = this.getBounds();
+    this.targetY = null;
+    this.velocityY = 0;
+    this.y = Math.max(minY, Math.min(maxY, this.y + deltaYLogical));
+  }
+
+  public update(dtSec: number): void {
+    if (this.isPaused()) {
+      this.velocityY = 0;
+      return;
+    }
+
+    const { minY, maxY } = this.getBounds();
+    const clampedDt = Math.min(0.05, Math.max(0, dtSec));
+
+    if (this.targetY !== null) {
+      const target = Math.max(minY, Math.min(maxY, this.targetY));
+      const diff = target - this.y;
+      if (Math.abs(diff) < 0.5 || this.getReducedMotionFn()) {
+        this.y = target;
+        this.targetY = null;
+      } else {
+        // Frame-rate-independent smooth cubic-like ease
+        const k = 1 - Math.exp(-10 * clampedDt);
+        this.y += diff * k;
+      }
+      return;
+    }
+
+    if (!this.isDragging && Math.abs(this.velocityY) > 1) {
+      this.y += this.velocityY * clampedDt;
+      // Smooth inertia damping
+      const damping = Math.exp(-6.5 * clampedDt);
+      this.velocityY *= damping;
+
+      if (this.y < minY) {
+        this.y = minY;
+        this.velocityY = 0;
+      } else if (this.y > maxY) {
+        this.y = maxY;
+        this.velocityY = 0;
+      }
+    } else if (!this.isDragging) {
+      this.velocityY = 0;
+      this.clamp();
+    }
   }
 }

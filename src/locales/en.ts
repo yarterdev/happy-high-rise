@@ -116,6 +116,21 @@ export const en = {
   // Bounty
   "bounty.find": "Find {name} for +{crystals} Crystal!",
 
+  // Add Level modal
+  "build.title": "ADD LEVEL",
+  "build.cost": "Cost: {cost} Coins",
+  "build.choose_type": "Choose floor type",
+  "build.residential_desc": "Houses 2 Neighbors",
+  "build.commercial": "Commercial",
+  "build.commercial_desc": "Pick a category",
+  "build.build_btn": "BUILD",
+  "build.not_enough": "Need more Coins!",
+  "build.syn_food": "Pairs w/ Entertainment & Retail",
+  "build.syn_service": "Pairs w/ Residential",
+  "build.syn_recreation": "Pairs w/ Residential",
+  "build.syn_retail": "Pairs w/ Food",
+  "build.syn_entertainment": "Pairs w/ Food",
+
   // Status
   "status.ok": "OK",
   "status.cancel": "Cancel",

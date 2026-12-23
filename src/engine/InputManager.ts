@@ -1,5 +1,222 @@
+import type { Camera } from "./Camera";
+import type { CanvasStage, LogicalPoint } from "./CanvasStage";
+
+export type HitLayer = "minigame" | "hud" | "elevator" | "world_button" | "floor";
+
+/** Strict Z-order hit-testing priority: highest priority first. */
+const HIT_LAYER_ORDER: readonly HitLayer[] = [
+  "minigame",
+  "hud",
+  "elevator",
+  "world_button",
+  "floor",
+] as const;
+
+export type TapHandler = (point: LogicalPoint) => boolean;
+
+export interface PointerInterceptor {
+  onDown?: (point: LogicalPoint, pointerId: number) => boolean;
+  onMove?: (point: LogicalPoint, pointerId: number) => void;
+  onUp?: (point: LogicalPoint, pointerId: number) => void;
+}
+
 /**
- * Placeholder shell for Step 4 touch/pointer input manager.
- * Will use setPointerCapture(e.pointerId) and CanvasStage.screenToLogical().
+ * Tap threshold in logical pixels (216x384 space):
+ * Pointer movement < 6px resolves as a tap; >= 6px engages vertical drag scrolling.
  */
-export class InputManager {}
+export const TAP_VS_DRAG_THRESHOLD_PX = 6;
+
+/**
+ * Unified PointerEvent manager with `setPointerCapture(e.pointerId)`,
+ * dynamic `screenToLogical()` mapping on every event, `< 6px` tap-vs-drag detection,
+ * and strict Z-order hit-testing across game layers.
+ */
+export class InputManager {
+  private readonly stage: CanvasStage;
+  private readonly camera: Camera;
+  private readonly handlers = new Map<HitLayer, Set<TapHandler>>();
+  private interceptor: PointerInterceptor | null = null;
+
+  private activePointerId: number | null = null;
+  private startPoint: LogicalPoint = { x: 0, y: 0 };
+  private lastPoint: LogicalPoint = { x: 0, y: 0 };
+  private lastTimeMs = 0;
+  private isDragging = false;
+  private intercepted = false;
+
+  private readonly onPointerDownBound: (e: PointerEvent) => void;
+  private readonly onPointerMoveBound: (e: PointerEvent) => void;
+  private readonly onPointerUpBound: (e: PointerEvent) => void;
+  private readonly onWheelBound: (e: WheelEvent) => void;
+
+  constructor(stage: CanvasStage, camera: Camera) {
+    this.stage = stage;
+    this.camera = camera;
+
+    this.onPointerDownBound = (e) => this.handlePointerDown(e);
+    this.onPointerMoveBound = (e) => this.handlePointerMove(e);
+    this.onPointerUpBound = (e) => this.handlePointerUp(e);
+    this.onWheelBound = (e) => this.handleWheel(e);
+
+    const canvas = this.stage.canvas;
+    canvas.addEventListener("pointerdown", this.onPointerDownBound);
+    canvas.addEventListener("pointermove", this.onPointerMoveBound);
+    canvas.addEventListener("pointerup", this.onPointerUpBound);
+    canvas.addEventListener("pointercancel", this.onPointerUpBound);
+    canvas.addEventListener("wheel", this.onWheelBound, { passive: false });
+  }
+
+  /**
+   * Registers a tap hit-test handler in a strict Z-order layer.
+   * Returns an unsubscribe() cleanup function.
+   */
+  public registerHitLayer(layer: HitLayer, handler: TapHandler): () => void {
+    let set = this.handlers.get(layer);
+    if (!set) {
+      set = new Set();
+      this.handlers.set(layer, set);
+    }
+    set.add(handler);
+    return () => {
+      set?.delete(handler);
+    };
+  }
+
+  /**
+   * Sets an active pointer stream interceptor (used by drag minigames in Step 8).
+   */
+  public setPointerInterceptor(interceptor: PointerInterceptor | null): void {
+    this.interceptor = interceptor;
+  }
+
+  public isCurrentlyDragging(): boolean {
+    return this.isDragging;
+  }
+
+  private handlePointerDown(e: PointerEvent): void {
+    if (this.camera.isPaused()) return;
+    if (this.activePointerId !== null) return;
+
+    const pt = this.stage.screenToLogical(e.clientX, e.clientY);
+    this.activePointerId = e.pointerId;
+    this.startPoint = pt;
+    this.lastPoint = pt;
+    this.lastTimeMs = performance.now();
+    this.isDragging = false;
+    this.intercepted = false;
+
+    try {
+      this.stage.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer
+    }
+
+    if (this.interceptor?.onDown?.(pt, e.pointerId)) {
+      this.intercepted = true;
+    }
+  }
+
+  private handlePointerMove(e: PointerEvent): void {
+    if (this.activePointerId !== e.pointerId) return;
+    if (this.camera.isPaused()) {
+      this.releasePointer(e.pointerId);
+      return;
+    }
+
+    const pt = this.stage.screenToLogical(e.clientX, e.clientY);
+    const now = performance.now();
+    const dtSec = Math.max(0.001, (now - this.lastTimeMs) / 1000);
+
+    if (this.intercepted) {
+      this.interceptor?.onMove?.(pt, e.pointerId);
+      this.lastPoint = pt;
+      this.lastTimeMs = now;
+      return;
+    }
+
+    const dxTotal = pt.x - this.startPoint.x;
+    const dyTotal = pt.y - this.startPoint.y;
+    const dist = Math.hypot(dxTotal, dyTotal);
+
+    if (!this.isDragging && dist >= TAP_VS_DRAG_THRESHOLD_PX) {
+      this.isDragging = true;
+      this.camera.beginDrag();
+    }
+
+    if (this.isDragging) {
+      const dy = pt.y - this.lastPoint.y;
+      this.camera.dragBy(dy, dtSec);
+    }
+
+    this.lastPoint = pt;
+    this.lastTimeMs = now;
+  }
+
+  private handlePointerUp(e: PointerEvent): void {
+    if (this.activePointerId !== e.pointerId) return;
+
+    const pt = this.stage.screenToLogical(e.clientX, e.clientY);
+    const wasDragging = this.isDragging;
+    const wasIntercepted = this.intercepted;
+    const dist = Math.hypot(pt.x - this.startPoint.x, pt.y - this.startPoint.y);
+
+    this.releasePointer(e.pointerId);
+
+    if (wasIntercepted) {
+      this.interceptor?.onUp?.(pt, e.pointerId);
+      return;
+    }
+
+    if (wasDragging) {
+      this.camera.endDrag();
+      return;
+    }
+
+    if (!this.camera.isPaused() && dist < TAP_VS_DRAG_THRESHOLD_PX) {
+      this.dispatchTap(pt);
+    }
+  }
+
+  private handleWheel(e: WheelEvent): void {
+    if (this.camera.isPaused()) return;
+    e.preventDefault();
+    const rect = this.stage.canvas.getBoundingClientRect();
+    const scale = rect.height > 0 ? rect.height / 384 : 1;
+    this.camera.scrollByWheel(e.deltaY / Math.max(0.5, scale));
+  }
+
+  private releasePointer(pointerId: number): void {
+    try {
+      if (this.stage.canvas.hasPointerCapture(pointerId)) {
+        this.stage.canvas.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore already released capture
+    }
+    this.activePointerId = null;
+    this.isDragging = false;
+    this.intercepted = false;
+  }
+
+  private dispatchTap(pt: LogicalPoint): void {
+    for (const layer of HIT_LAYER_ORDER) {
+      const set = this.handlers.get(layer);
+      if (!set || set.size === 0) continue;
+      for (const handler of set) {
+        if (handler(pt)) {
+          return;
+        }
+      }
+    }
+  }
+
+  public destroy(): void {
+    const canvas = this.stage.canvas;
+    canvas.removeEventListener("pointerdown", this.onPointerDownBound);
+    canvas.removeEventListener("pointermove", this.onPointerMoveBound);
+    canvas.removeEventListener("pointerup", this.onPointerUpBound);
+    canvas.removeEventListener("pointercancel", this.onPointerUpBound);
+    canvas.removeEventListener("wheel", this.onWheelBound);
+    this.handlers.clear();
+  }
+}

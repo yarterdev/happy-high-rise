@@ -622,4 +622,103 @@ export class GameManager {
     }
     return newlyUnlocked;
   }
+
+  /**
+   * Purchases and constructs a new floor at `getMaxFloorIndex() + 1`.
+   * Spends `BigNumber.floorCost(builtFloorCount)` Coins and starts scaffolding timer.
+   */
+  public buildFloor(category: "residential" | CommercialCategory): FloorData | null {
+    const builtCount = this.getBuiltFloorCount();
+    const cost = BigNumber.floorCost(builtCount);
+    if (!this.spendCoins(cost)) {
+      return null;
+    }
+
+    const nextIndex = this.getMaxFloorIndex() + 1;
+    const totalSec = BigNumber.constructionSeconds(builtCount);
+
+    let name: string;
+    let spriteKey: string;
+    let stockTiers: FloorData["stockTiers"] = [];
+
+    if (category === "residential") {
+      const aptCount = this.state.floors.filter((f) => f.type === "residential").length;
+      const aptNames = ["COZY PAW APTS", "SUNBEAM LOFTS", "CLOVER SUITES", "HONEYCOMB APTS", "MAPLE TERRACE"];
+      name = aptNames[aptCount % aptNames.length];
+      spriteKey = aptCount % 2 === 0 ? "floor_apt_wood" : "floor_apt_pastel";
+    } else {
+      const presets: Record<
+        CommercialCategory,
+        { name: string; sprite: string; tiers: [string, string, string] }
+      > = {
+        food: {
+          name: "WHISKER CAFE",
+          sprite: "floor_food",
+          tiers: ["Latte & Croissant", "Berry Tart", "Matcha Cake"],
+        },
+        service: {
+          name: "PAW LAUNDROMAT",
+          sprite: "floor_service",
+          tiers: ["Warm Wash", "Fluff Fold", "Tailor Stitch"],
+        },
+        recreation: {
+          name: "KOI SPA",
+          sprite: "floor_recreation",
+          tiers: ["Cedar Soak", "Bamboo Tea", "Lotus Towel"],
+        },
+        retail: {
+          name: "ACORN BOOKS",
+          sprite: "floor_retail",
+          tiers: ["Cozy Zine", "Hardcover Tale", "Plush Bookmark"],
+        },
+        entertainment: {
+          name: "NEON ARCADE",
+          sprite: "floor_entertainment",
+          tiers: ["Pinball Token", "Claw Plush", "Vinyl Jam"],
+        },
+      };
+      const catCount = this.state.floors.filter((f) => f.type === category).length;
+      const preset = presets[category];
+      name = catCount === 0 ? preset.name : `${preset.name} ${catCount + 1}`;
+      spriteKey = preset.sprite;
+      const mult = 1 + builtCount * 0.12;
+      stockTiers = [1, 2, 3].map((t) => ({
+        tier: t as 1 | 2 | 3,
+        name: preset.tiers[t - 1],
+        restockCost: Math.round((t === 1 ? 45 : t === 2 ? 110 : 240) * mult),
+        unitValue: Math.round((t === 1 ? 2 : t === 2 ? 4 : 7) * mult),
+        maxQuantity: t === 1 ? 120 : t === 2 ? 180 : 240,
+        currentQuantity: 0,
+        restockDurationSec: t === 1 ? 12 : t === 2 ? 25 : 45,
+        restockRemainingSec: 0,
+        restocking: false,
+        qualityMultiplier: 1.0,
+      }));
+    }
+
+    const newFloor: FloorData = {
+      id: `floor_${category}_${nextIndex}_${Date.now()}`,
+      floorIndex: nextIndex,
+      type: category,
+      name,
+      spriteKey,
+      residentIds: [],
+      workerIds: [null, null, null],
+      decor: { wall: null, floor: null, accent: null },
+      stockTiers,
+      constructionRemainingSec: totalSec,
+      constructionTotalSec: totalSec,
+      hasManager: false,
+      autoStockEnabled: false,
+      level: 1,
+      coupleBonusActive: false,
+    };
+
+    this.state.floors.push(newFloor);
+    this.checkAchievements();
+    this.emit("floorAdded", newFloor);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return newFloor;
+  }
 }

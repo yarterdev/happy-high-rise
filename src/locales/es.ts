@@ -118,6 +118,21 @@ export const es: Record<LocaleKey, string> = {
   // Recompensa
   "bounty.find": "¡Encuentra a {name} por +{crystals} Cristal!",
 
+  // Modal nuevo piso
+  "build.title": "NUEVO PISO",
+  "build.cost": "Costo: {cost} Monedas",
+  "build.choose_type": "Elige tipo de piso",
+  "build.residential_desc": "Aloja 2 Vecinos",
+  "build.commercial": "Comercial",
+  "build.commercial_desc": "Elige categoría",
+  "build.build_btn": "CONSTRUIR",
+  "build.not_enough": "¡Faltan Monedas!",
+  "build.syn_food": "Sinergia: Diversión y Tienda",
+  "build.syn_service": "Sinergia: Residencial",
+  "build.syn_recreation": "Sinergia: Residencial",
+  "build.syn_retail": "Sinergia: Comida",
+  "build.syn_entertainment": "Sinergia: Comida",
+
   // Estado
   "status.ok": "OK",
   "status.cancel": "Cancelar",

@@ -118,6 +118,21 @@ export const fr: Record<LocaleKey, string> = {
   // Chasse
   "bounty.find": "Trouvez {name} pour +{crystals} Cristal !",
 
+  // Fenêtre nouvel étage
+  "build.title": "NOUVEL ÉTAGE",
+  "build.cost": "Coût : {cost} Pièces",
+  "build.choose_type": "Choisissez un étage",
+  "build.residential_desc": "Loge 2 Voisins",
+  "build.commercial": "Commerce",
+  "build.commercial_desc": "Choisir catégorie",
+  "build.build_btn": "BÂTIR",
+  "build.not_enough": "Pas assez de Pièces !",
+  "build.syn_food": "Synergie : Loisirs & Boutique",
+  "build.syn_service": "Synergie : Résidentiel",
+  "build.syn_recreation": "Synergie : Résidentiel",
+  "build.syn_retail": "Synergie : Café",
+  "build.syn_entertainment": "Synergie : Café",
+
   // État
   "status.ok": "OK",
   "status.cancel": "Annuler",
