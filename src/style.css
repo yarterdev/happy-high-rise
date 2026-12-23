@@ -1,0 +1,109 @@
+:root {
+  --ui-scale: 1;
+  --modal-font-base: calc(10px * var(--ui-scale));
+  --target-size: 24px;
+  --bg-shell: #0b0f1a;
+  --hud-navy: #141b2d;
+  --cyan-bevel: #4da6ff;
+  --gold-highlight: #f7c948;
+  --emerald-button: #38b764;
+  --crimson-alert: #d93848;
+  --purple-modal: #6b3fa0;
+  --ink-outline: #1a1624;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100dvh;
+  background-color: var(--bg-shell);
+  color: #f4efe6;
+  font-family: "HappyPixel", monospace;
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  -webkit-font-smoothing: none;
+}
+
+#app {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  background: radial-gradient(circle at 50% 35%, #1d2742 0%, var(--bg-shell) 75%);
+}
+
+.game-canvas {
+  display: block;
+  width: min(100%, calc(100dvh * 9 / 16));
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 9 / 16;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  background-color: var(--hud-navy);
+  box-shadow: 0 0 0 2px var(--ink-outline), 0 12px 32px rgba(0, 0, 0, 0.55);
+  touch-action: none;
+}
+
+#modal-root {
+  position: fixed;
+  pointer-events: none;
+  z-index: 10;
+  overflow: hidden;
+  font-family: "HappyPixel", monospace;
+  font-size: var(--modal-font-base);
+}
+
+#modal-root.is-open {
+  pointer-events: auto;
+}
+
+body.large-text #modal-root {
+  font-size: calc(var(--modal-font-base) * 1.2);
+}
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 15, 26, 0.72);
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+.modal-backdrop :where(button, [role="button"]) {
+  min-block-size: var(--target-size);
+  min-inline-size: var(--target-size);
+  font-family: inherit;
+}
