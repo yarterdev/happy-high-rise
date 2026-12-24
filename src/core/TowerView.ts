@@ -9,7 +9,7 @@ import {
   VIEWPORT_W,
 } from "../config/ThemeConstants";
 import type { AssetLoader } from "../engine/AssetLoader";
-import { ADD_LEVEL_HEADROOM, Camera } from "../engine/Camera";
+import { Camera } from "../engine/Camera";
 import type { LogicalPoint } from "../engine/CanvasStage";
 import type { InputManager } from "../engine/InputManager";
 import {
@@ -35,6 +35,8 @@ import { ALL_SPECIES, type CommercialCategory } from "../models/GameTypes";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { t } from "../systems/I18n";
+import { SkyWeatherSystem } from "../systems/SkyWeatherSystem";
+import { getActiveSynergyLinks } from "../systems/SynergySystem";
 import { openAddLevelModal } from "../ui/AddLevelModal";
 import { openCommercialInspectModal } from "../ui/CommercialInspectModal";
 import { COZY_PALETTE, drawParchmentPanel } from "../ui/CozyCanvasUI";
@@ -43,6 +45,7 @@ import { HUDRenderer } from "../ui/HUDRenderer";
 import { openMainMenuGrid } from "../ui/MainMenuGrid";
 import type { ModalManager } from "../ui/ModalManager";
 import { openMoveLevelModal } from "../ui/MoveLevelModal";
+import { openNewsFlashModal } from "../ui/NewsFlashModal";
 import { openResidentialInspectModal } from "../ui/ResidentialInspectModal";
 import { openStoreSubMenu } from "../ui/StoreSubMenu";
 import { TutorialOverlay } from "../ui/TutorialOverlay";
@@ -109,6 +112,9 @@ export class TowerView {
   private coupleHeartTimerSec = 2.5;
   private ambientShopTimerSec = 4.5;
   private ambientSeq = 1;
+  private newsFlashTimerSec = 480; // ~8 min active play between automatic broadcasts
+  private newsMilestonePending = false;
+  private lastBuiltMilestone = 0;
 
   // Dynamic rect for floating ADD LEVEL button (matching top-center slot)
   private readonly addLevelRect: Rect = { x: 56, y: TOP_HUD_HEIGHT + 6, w: 140, h: 30 };
@@ -223,6 +229,19 @@ export class TowerView {
               return false;
             }
             return this.elevatorSystem.spawnPassenger(true, vipType) !== null;
+          },
+          isElevatorRideActive: () => this.elevatorSystem.isRideActive(),
+          onCycleSkyWeather: () => {
+            const next = SkyWeatherSystem.getInstance().cycleSkyWeather();
+            this.showToast(
+              t("weather.cycle_toast", {
+                sky: t(`sky.${next.sky}` as Parameters<typeof t>[0]),
+                weather: t(`weather.${next.weather}` as Parameters<typeof t>[0]),
+              }),
+            );
+          },
+          onTriggerNewsFlash: () => {
+            openNewsFlashModal({ modalManager: this.modalManager });
           },
           onToast: (msg) => this.showToast(msg),
         });
@@ -771,6 +790,27 @@ export class TowerView {
     }
 
     updateFloatingPopups(this.popups, dtSec);
+    SkyWeatherSystem.getInstance().update(dtSec);
+
+    // Step 11: Safe News Flash scheduler (milestones every 3 built floors or ~8 min active play)
+    const builtCount = gm.getBuiltFloorCount();
+    if (this.lastBuiltMilestone === 0) {
+      this.lastBuiltMilestone = builtCount;
+    } else if (builtCount >= this.lastBuiltMilestone + 3) {
+      this.lastBuiltMilestone = builtCount;
+      this.newsMilestonePending = true;
+    }
+    this.newsFlashTimerSec -= dtSec;
+    const canShowNews =
+      gm.getState().settings.newsFlashEnabled &&
+      !this.modalManager.isOpen() &&
+      this.activeMinigame === null &&
+      !this.elevatorSystem.isRideActive();
+    if (canShowNews && (this.newsMilestonePending || this.newsFlashTimerSec <= 0)) {
+      this.newsMilestonePending = false;
+      this.newsFlashTimerSec = 480;
+      openNewsFlashModal({ modalManager: this.modalManager });
+    }
 
     // Gentle periodic floating hearts on residential floors housing a Couple
     this.coupleHeartTimerSec -= dtSec;
@@ -809,31 +849,15 @@ export class TowerView {
       ctx.translate(shake.x, shake.y);
     }
 
-    // 1. Cozy sky / ground backdrop behind the tower
+    // 1. Live local-clock skybox behind tower AND visible through transparent apartment windows
     const groundScreenY = this.camera.worldToScreenY(68);
-    // Warm cozy daytime sky gradient above ground
-    ctx.fillStyle = "#4d7bb5";
-    ctx.fillRect(0, 0, VIEWPORT_W, VIEWPORT_H);
-    ctx.fillStyle = "#6ca0d9";
-    ctx.fillRect(0, 0, VIEWPORT_W, Math.max(0, Math.min(VIEWPORT_H, groundScreenY - 130)));
-    ctx.fillStyle = "#98ccf5";
-    ctx.fillRect(0, Math.max(0, groundScreenY - 130), VIEWPORT_W, 80);
-
-    // Subtle crisp pixel cloud tufts in the roof sky region
     const roofWorldY = Camera.getFloorTopWorldY(maxFloor);
     const roofScreenY = this.camera.worldToScreenY(roofWorldY);
-    if (roofScreenY > TOP_HUD_HEIGHT) {
-      ctx.fillStyle = "rgba(255,246,229,0.55)";
-      const cloudY = Math.round(roofScreenY - ADD_LEVEL_HEADROOM + 26);
-      ctx.fillRect(50, cloudY + 4, 24, 5);
-      ctx.fillRect(56, cloudY, 12, 4);
-      ctx.fillRect(156, cloudY + 12, 28, 5);
-      ctx.fillRect(162, cloudY + 8, 16, 4);
-    }
+    SkyWeatherSystem.getInstance().renderSkyBackdrop(ctx, groundScreenY, roofScreenY, reducedMotion);
 
     // Dark warm earth below Floor 0
     if (groundScreenY < VIEWPORT_H) {
-      ctx.fillStyle = "#1d2233";
+      ctx.fillStyle = "#2b1b12";
       ctx.fillRect(0, Math.max(0, groundScreenY), VIEWPORT_W, VIEWPORT_H);
     }
 
@@ -854,12 +878,23 @@ export class TowerView {
     }
 
     // 4. Render all visible floors (zero gap at x = 36, culled outside [-68, 384+68])
+    const synergyLinks = getActiveSynergyLinks(state.floors);
+    const slabColorByUpperFloor = new Map<number, string>();
+    for (const link of synergyLinks) {
+      slabColorByUpperFloor.set(link.upperFloorIndex, link.rule.color);
+    }
     const sortedFloors = [...state.floors].sort((a, b) => a.floorIndex - b.floorIndex);
     const builtVisibleFloors = new Map<number, number>();
     const allVisibleFloors = new Map<number, number>();
     for (const floor of sortedFloors) {
       const sy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(floor.floorIndex));
-      this.floorRenderer.renderFloor(ctx, floor, sy, this.flashFloorIndex === floor.floorIndex);
+      this.floorRenderer.renderFloor(
+        ctx,
+        floor,
+        sy,
+        this.flashFloorIndex === floor.floorIndex,
+        slabColorByUpperFloor.get(floor.floorIndex),
+      );
       if (this.floorRenderer.isVisible(sy)) {
         allVisibleFloors.set(floor.floorIndex, sy);
         if (floor.constructionRemainingSec <= 0) {
@@ -943,6 +978,9 @@ export class TowerView {
         reducedMotion,
       );
     }
+
+    // Weather overlay (Cozy Rain streaks / Light Snow flakes) over tower playfield
+    SkyWeatherSystem.getInstance().renderWeatherOverlay(ctx, reducedMotion);
 
     // End world shake transform so HUD bars remain steady
     ctx.restore();

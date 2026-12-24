@@ -23,6 +23,11 @@ import {
 import { AudioManager } from "./AudioManager";
 import { detectBrowserLanguage, I18n } from "./I18n";
 import { SaveManager, SCHEMA_VERSION } from "./SaveManager";
+import { SkyWeatherSystem } from "./SkyWeatherSystem";
+import {
+  getFloorSalesMultiplier,
+  getFloorStockValueMultiplier,
+} from "./SynergySystem";
 
 export const MAX_TOWERTALK_POSTS = 50;
 export const MAX_APARTMENT_RESIDENTS = 4;
@@ -558,6 +563,11 @@ export class GameManager {
       if (floor.coupleBonusActive) {
         floorRate *= 1.25;
       }
+      if (cat === "food") {
+        floorRate *= SkyWeatherSystem.getInstance().getFoodSalesMultiplier();
+      }
+      floorRate *= getFloorSalesMultiplier(this.state.floors, floor.floorIndex);
+      floorRate *= getFloorStockValueMultiplier(this.state.floors, floor.floorIndex);
       if (floorRate > 0) {
         total = total.add(BigNumber.fromNumber(floorRate));
       }
@@ -1333,10 +1343,24 @@ export class GameManager {
     const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
     const coupleFactor = floor.coupleBonusActive ? 1.25 : 1.0;
     const levelFactor = 1 + (floor.level - 1) * 0.2;
+    const weatherFactor =
+      cat === "food" ? SkyWeatherSystem.getInstance().getFoodSalesMultiplier() : 1.0;
+    const synergyFactor =
+      getFloorSalesMultiplier(this.state.floors, floor.floorIndex) *
+      getFloorStockValueMultiplier(this.state.floors, floor.floorIndex);
 
     const coinsEarned = Math.max(
       1,
-      Math.round(chosen.unitValue * chosen.qualityMultiplier * skillFactor * dreamFactor * coupleFactor * levelFactor),
+      Math.round(
+        chosen.unitValue *
+          chosen.qualityMultiplier *
+          skillFactor *
+          dreamFactor *
+          coupleFactor *
+          levelFactor *
+          weatherFactor *
+          synergyFactor,
+      ),
     );
     this.addCoins(coinsEarned);
     return { coinsEarned, tier: chosen.tier };
@@ -1999,6 +2023,43 @@ export class GameManager {
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
     return { decorAdded, hatsAdded };
+  }
+
+  /**
+   * Step 11 atomic floor swap:
+   * Swaps `floorIndex` of two built floors (>= 1), atomically updates all affected
+   * Neighbor `homeFloorIndex`/`workFloorIndex` references, recalculates couples,
+   * emits stateChanged (re-evaluating synergies immediately), and saves.
+   */
+  public swapFloors(floorIndexA: number, floorIndexB: number): boolean {
+    if (floorIndexA === floorIndexB || floorIndexA < 1 || floorIndexB < 1) {
+      return false;
+    }
+    const floorA = this.state.floors.find((f) => f.floorIndex === floorIndexA);
+    const floorB = this.state.floors.find((f) => f.floorIndex === floorIndexB);
+    if (!floorA || !floorB) return false;
+
+    floorA.floorIndex = floorIndexB;
+    floorB.floorIndex = floorIndexA;
+
+    for (const nbr of this.state.neighbors) {
+      if (nbr.homeFloorIndex === floorIndexA) {
+        nbr.homeFloorIndex = floorIndexB;
+      } else if (nbr.homeFloorIndex === floorIndexB) {
+        nbr.homeFloorIndex = floorIndexA;
+      }
+      if (nbr.workFloorIndex === floorIndexA) {
+        nbr.workFloorIndex = floorIndexB;
+      } else if (nbr.workFloorIndex === floorIndexB) {
+        nbr.workFloorIndex = floorIndexA;
+      }
+    }
+
+    this.state.floors.sort((x, y) => x.floorIndex - y.floorIndex);
+    this.recomputeCoupleBonuses();
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
   }
 
   public summonNeighborToOpenApt(): NeighborData | null {

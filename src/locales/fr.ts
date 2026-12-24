@@ -337,4 +337,53 @@ export const fr: Record<LocaleKey, string> = {
   "status.cancel": "Annuler",
   "status.save_imported": "Sauvegarde importée !",
   "status.save_invalid": "Fichier invalide.",
+
+  // v1.1 Ciel, météo et heure douillette
+  "sky.sunrise": "Aube",
+  "sky.day": "Jour",
+  "sky.golden": "Heure dorée",
+  "sky.night": "Nuit",
+  "weather.clear": "Clair",
+  "weather.rain": "Pluie douce",
+  "weather.snow": "Neige légère",
+  "weather.cozy_rush": "HEURE DOUCE +20%",
+  "weather.cycle_toast": "{sky} • {weather}",
+
+  // v1.1 Série d'ascenseur
+  "streak.badge": "{count}x",
+  "streak.hot": "BELLE SÉRIE !",
+  "streak.hot_toast": "SÉRIE {count}x ! +15% vitesse & 2x chance VIP !",
+
+  // v1.1 Synergies et Échanger les étages
+  "synergy.food_ent": "Dîner & show +15% ventes",
+  "synergy.rec_res": "Près du parc +10% valeur",
+  "synergy.ret_food": "Rue marchande +10% ventes",
+  "synergy.svc_res": "Services proches +15% pourboires",
+  "synergy.swap_btn": "ÉCHANGER ÉTAGES",
+  "synergy.swap_cancel": "ANNULER ÉCHANGE",
+  "synergy.swap_pick": "Touchez 2 étages construits à échanger.",
+  "synergy.swap_pick_2": "Choisissez un autre étage pour É{floor} {name}.",
+  "synergy.swap_done": "É{a} et É{b} échangés !",
+  "synergy.swap_busy": "Terminez le trajet d'ascenseur avant d'échanger.",
+
+  // v1.1 Flash info (16 titres)
+  "news.title": "FLASH INFO DE LA TOUR",
+  "news.skip": "COMPRIS",
+  "news.byline": "Maire Chat en direct",
+  "news.headline.1": "Info : {name} affirme que les goûters de {floor} boostent officiellement les sourires !",
+  "news.headline.2": "Alerte mignonne : {name} a fredonné le jingle de l'ascenseur à {floor}.",
+  "news.headline.3": "Les voisins confirment que {floor} possède les meilleurs fauteuils, selon {name}.",
+  "news.headline.4": "Petite nouvelle : {name} arrosait les plantes de {floor} avec une mini tasse.",
+  "news.headline.5": "Sondage : 9 animaux sur 10 recommandent {floor} après une sieste avec {name}.",
+  "news.headline.6": "{name} bat le record du plus grand coucou à l'intérieur de {floor} !",
+  "news.headline.7": "La météo annonce des ronrons et plaids autour de {floor}, grâce à {name}.",
+  "news.headline.8": "Objets trouvés : le dessin préféré de {name} a été retrouvé à {floor}.",
+  "news.headline.9": "Selon la rumeur, {name} prépare un goûter surprise en haut à {floor} !",
+  "news.headline.10": "Ondes positives : {floor} sentait si bon que {name} y est passé deux fois !",
+  "news.headline.11": "Question à Maire Chat : {name} est-il la mascotte de {floor} ? Oui !",
+  "news.headline.12": "Zoom : {name} a peint une pancarte de bienvenue pour les visiteurs de {floor}.",
+  "news.headline.13": "Légende locale : {name} a stoppé l'ascenseur à la perfection vers {floor} !",
+  "news.headline.14": "Bulletin : {name} note l'ambiance de {floor} un solide 11 sur 10 glands.",
+  "news.headline.15": "Douce note : {name} a laissé une étoile en papier près de {floor}.",
+  "news.headline.16": "Conseil de Maire Chat : dites bonjour à {name} en passant par {floor} !",
 };

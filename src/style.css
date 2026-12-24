@@ -2867,3 +2867,141 @@ body.large-text #modal-root {
   text-shadow: 0 1px 0 var(--ink-outline);
 }
 
+/* =====================================================================
+ * Step 11: News Flash Modal, Synergy Pills & Levels SWAP FLOORS
+ * Strictly styled in Happy High-Rise's oak/walnut + cream parchment palette
+ * ===================================================================== */
+.hhr-news-modal {
+  padding: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--parchment-card) 0%, var(--parchment-light) 100%);
+  border: 3px solid var(--oak-wood);
+  border-radius: calc(6px * var(--ui-scale));
+  box-shadow:
+    0 0 0 2px var(--ink-outline),
+    inset 0 2px 0 #fffdf7,
+    0 8px 22px rgba(20, 12, 8, 0.55);
+}
+
+.hhr-news-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6px * var(--ui-scale));
+  padding: calc(7px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  background: linear-gradient(180deg, var(--honey-hi) 0%, var(--honey-gold) 100%);
+  border-bottom: 2px solid var(--oak-wood);
+}
+
+.hhr-news-banner img {
+  width: calc(16px * var(--ui-scale));
+  height: calc(16px * var(--ui-scale));
+  image-rendering: pixelated;
+}
+
+.hhr-news-title {
+  margin: 0;
+  color: var(--espresso-ink);
+  font-size: 0.85em;
+  font-weight: 700;
+  text-shadow: 0 1px 0 rgba(255, 252, 244, 0.85);
+}
+
+.hhr-news-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--ui-scale));
+  padding: calc(10px * var(--ui-scale));
+}
+
+.hhr-news-anchor {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale));
+  padding: calc(8px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-wood);
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--ink-outline);
+}
+
+.hhr-news-portrait {
+  width: calc(40px * var(--ui-scale));
+  height: calc(40px * var(--ui-scale));
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  background: var(--parchment-deep);
+  border: 2px solid var(--walnut-wood);
+  border-radius: 4px;
+  padding: 2px;
+}
+
+.hhr-news-byline-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.hhr-news-byline {
+  font-size: 0.62em;
+  color: var(--oak-wood);
+  text-transform: uppercase;
+}
+
+.hhr-news-headline {
+  margin: 0;
+  font-size: 0.72em;
+  line-height: 1.4;
+  color: var(--espresso-ink);
+  overflow-wrap: break-word;
+}
+
+.hhr-news-skip {
+  width: 100%;
+  min-height: calc(30px * var(--ui-scale));
+}
+
+.hhr-synergy-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale));
+}
+
+.hhr-synergy-pill {
+  display: inline-block;
+  padding: 2px calc(5px * var(--ui-scale));
+  background: linear-gradient(180deg, #fff3c7 0%, var(--honey-gold) 100%);
+  border: 1px solid var(--walnut-wood);
+  border-radius: 3px;
+  color: var(--espresso-ink);
+  font-size: 0.56em;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.hhr-synergy-pill.is-rain {
+  background: linear-gradient(180deg, #d7ecff 0%, #8abcf0 100%);
+  border-color: #2c4a73;
+  color: #16243d;
+}
+
+.hhr-menu-row-btn.is-swap-selected {
+  background: linear-gradient(180deg, #fff3c7 0%, var(--honey-gold) 100%);
+  border-color: var(--walnut-wood);
+  box-shadow: 0 0 0 2px var(--ink-outline);
+}
+
+.hhr-swap-hint {
+  margin: 0 0 calc(4px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 1px dashed var(--oak-wood);
+  border-radius: 3px;
+  color: var(--espresso-ink);
+  font-size: 0.62em;
+  text-align: center;
+}
+
+

@@ -5,6 +5,7 @@ import type { CommercialCategory, DecorSlot, FloorData, NeighborData } from "../
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t } from "../systems/I18n";
+import { getFloorSynergies } from "../systems/SynergySystem";
 import type { ModalManager } from "./ModalManager";
 
 export interface OpenResidentialInspectOptions {
@@ -453,6 +454,19 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
     root.innerHTML = "";
     root.appendChild(renderHeader(floor));
     root.appendChild(renderTabs());
+
+    const synergies = getFloorSynergies(gm.getState().floors, floor.floorIndex);
+    if (synergies.length > 0) {
+      const strip = document.createElement("div");
+      strip.className = "hhr-synergy-strip";
+      for (const s of synergies) {
+        const pill = document.createElement("span");
+        pill.className = "hhr-synergy-pill";
+        pill.textContent = t(s.rule.labelKey);
+        strip.appendChild(pill);
+      }
+      root.appendChild(strip);
+    }
 
     if (statusMessage) {
       const alert = document.createElement("div");

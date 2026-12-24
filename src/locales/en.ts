@@ -335,6 +335,55 @@ export const en = {
   "status.cancel": "Cancel",
   "status.save_imported": "Save imported!",
   "status.save_invalid": "Invalid save file.",
+
+  // v1.1 Sky, Weather & Cozy Rush
+  "sky.sunrise": "Sunrise",
+  "sky.day": "Day",
+  "sky.golden": "Golden Hour",
+  "sky.night": "Night",
+  "weather.clear": "Clear",
+  "weather.rain": "Cozy Rain",
+  "weather.snow": "Light Snow",
+  "weather.cozy_rush": "COZY RUSH +20%",
+  "weather.cycle_toast": "{sky} • {weather}",
+
+  // v1.1 Elevator Hot Streak
+  "streak.badge": "{count}x",
+  "streak.hot": "HOT STREAK!",
+  "streak.hot_toast": "HOT STREAK {count}x! +15% lift speed & 2x VIP odds!",
+
+  // v1.1 Floor Synergies & Swap Floors
+  "synergy.food_ent": "Dinner & Show +15% Sales",
+  "synergy.rec_res": "Parkside Homes +10% Stock Value",
+  "synergy.ret_food": "Market Lane +10% Sales",
+  "synergy.svc_res": "Quick Errands +15% Tips",
+  "synergy.swap_btn": "SWAP FLOORS",
+  "synergy.swap_cancel": "CANCEL SWAP",
+  "synergy.swap_pick": "Tap 2 built floors to swap places.",
+  "synergy.swap_pick_2": "Pick another floor to swap with F{floor} {name}.",
+  "synergy.swap_done": "Swapped F{a} and F{b}!",
+  "synergy.swap_busy": "Finish the elevator ride before swapping floors.",
+
+  // v1.1 News Flash (16 mad-libs headlines)
+  "news.title": "TOWER NEWS FLASH",
+  "news.skip": "GOT IT",
+  "news.byline": "Mayor Cat Reporting Live",
+  "news.headline.1": "Breaking: {name} insists the snacks at {floor} are scientifically proven to boost smiles!",
+  "news.headline.2": "Cozy Alert: {name} was caught humming the elevator jingle all morning at {floor}.",
+  "news.headline.3": "Neighbors agree {floor} has the comfiest chairs in town, says resident critic {name}.",
+  "news.headline.4": "Tiny scoop: {name} spotted watering the plants at {floor} with a tiny teacup.",
+  "news.headline.5": "Tower poll: 9 out of 10 animals recommend visiting {floor} right after a nap with {name}.",
+  "news.headline.6": "{name} just set an unofficial record for friendliest wave inside {floor}!",
+  "news.headline.7": "Weather desk notes extra purrs and blanket forts forming near {floor} — courtesy of {name}.",
+  "news.headline.8": "Lost & found update: {name}'s favorite doodle turned up safely on the counter at {floor}.",
+  "news.headline.9": "Rumors swirl that {name} is planning a surprise tea party upstairs at {floor}!",
+  "news.headline.10": "Good vibes report: {floor} smelled so cozy today that {name} walked in twice!",
+  "news.headline.11": "Ask Mayor Cat: Is {name} already the unofficial mascot of {floor}? Signs point to yes.",
+  "news.headline.12": "Spotlight: {name} painted a cheerful welcome sign for newcomers stopping by {floor}.",
+  "news.headline.13": "Local legend: {name} timed the elevator doors to perfection on the way to {floor}!",
+  "news.headline.14": "Afternoon bulletin: {name} rated the vibes at {floor} a solid 11 out of 10 acorns.",
+  "news.headline.15": "Sweet note: {name} left a tiny paper star on the bulletin board outside {floor}.",
+  "news.headline.16": "Mayor Cat's tip of the hour: Say hi to {name} if you pass by {floor} today!",
 } as const;
 
 export type LocaleKey = keyof typeof en;

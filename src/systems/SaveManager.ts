@@ -10,7 +10,7 @@ import {
 } from "../models/GameTypes";
 import { detectBrowserLanguage } from "./I18n";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const AUTO_SAVE_INTERVAL_MS = 15_000;
 
 export type DefaultStateFactory = () => SaveState;

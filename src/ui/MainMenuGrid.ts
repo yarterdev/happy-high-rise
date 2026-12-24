@@ -6,6 +6,7 @@ import { ALL_SPECIES, type FloorData, type VipType } from "../models/GameTypes";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t, type SupportedLanguage } from "../systems/I18n";
+import { getFloorSynergies } from "../systems/SynergySystem";
 import { openDevCheatModal } from "./DevCheatModal";
 import { DevComboTracker } from "./DevComboTracker";
 import type { ModalManager } from "./ModalManager";
@@ -34,6 +35,9 @@ export interface OpenMainMenuOptions {
   onSpawnVip?: () => boolean;
   onSpawnVipType?: (vipType: VipType) => boolean;
   onSummonNeighbor?: () => boolean;
+  isElevatorRideActive?: () => boolean;
+  onCycleSkyWeather?: () => void;
+  onTriggerNewsFlash?: () => void;
   onToast?: (msg: string) => void;
 }
 
@@ -71,12 +75,17 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     onSpawnVip,
     onSpawnVipType,
     onSummonNeighbor,
+    isElevatorRideActive,
+    onCycleSkyWeather,
+    onTriggerNewsFlash,
     onToast,
   } = options;
   const gm = GameManager.getInstance();
 
   let activeView: MenuViewId = initialView;
   let resetArmed = false;
+  let swapMode = false;
+  let swapFirstFloorIndex: number | null = null;
   let exportedJsonText: string | null = null;
   let importDraft = "";
   let statusMsg: string | null = null;
@@ -89,6 +98,8 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
       modalManager,
       onSummonNeighbor,
       onSpawnVipType,
+      onCycleSkyWeather,
+      onTriggerNewsFlash,
       onToast,
     });
   });
@@ -649,7 +660,55 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
   };
 
   const renderLevelsView = () => {
-    bodyEl.appendChild(makeSubHeader(t("menu.levels")));
+    const rideActive = isElevatorRideActive?.() ?? false;
+    if (rideActive && swapMode) {
+      swapMode = false;
+      swapFirstFloorIndex = null;
+    }
+
+    const swapBtn = document.createElement("button");
+    swapBtn.type = "button";
+    swapBtn.className = `hhr-mini-btn${swapMode ? " is-amber" : " is-green"}`;
+    swapBtn.dataset.action = "toggle-swap-floors";
+    swapBtn.textContent = swapMode ? t("synergy.swap_cancel") : t("synergy.swap_btn");
+    swapBtn.disabled = rideActive;
+    if (rideActive) {
+      swapBtn.title = t("synergy.swap_busy");
+    }
+    swapBtn.addEventListener("click", () => {
+      if (isElevatorRideActive?.()) {
+        AudioManager.getInstance().playError();
+        showStatus(t("synergy.swap_busy"));
+        return;
+      }
+      AudioManager.getInstance().playTap();
+      swapMode = !swapMode;
+      swapFirstFloorIndex = null;
+      renderBody();
+    });
+
+    bodyEl.appendChild(makeSubHeader(t("menu.levels"), swapBtn));
+
+    if (rideActive) {
+      const busy = document.createElement("p");
+      busy.className = "hhr-swap-hint";
+      busy.textContent = t("synergy.swap_busy");
+      bodyEl.appendChild(busy);
+    } else if (swapMode) {
+      const hint = document.createElement("p");
+      hint.className = "hhr-swap-hint";
+      if (swapFirstFloorIndex !== null) {
+        const sel = gm.getFloor(swapFirstFloorIndex);
+        hint.textContent = t("synergy.swap_pick_2", {
+          floor: swapFirstFloorIndex,
+          name: sel?.name ?? "",
+        });
+      } else {
+        hint.textContent = t("synergy.swap_pick");
+      }
+      bodyEl.appendChild(hint);
+    }
+
     const floors = [...gm.getState().floors].sort((a, b) => b.floorIndex - a.floorIndex);
     const list = document.createElement("div");
     list.className = "hhr-menu-list";
@@ -657,7 +716,9 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     for (const floor of floors) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "hhr-menu-row-btn";
+      const isSelected = swapMode && swapFirstFloorIndex === floor.floorIndex;
+      btn.className = `hhr-menu-row-btn${isSelected ? " is-swap-selected" : ""}`;
+      btn.dataset.levelRow = String(floor.floorIndex);
 
       const thumb = document.createElement("div");
       thumb.className = "hhr-floor-num-tag";
@@ -680,8 +741,60 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
       }
       copy.append(nm, meta);
 
+      const synergies = getFloorSynergies(gm.getState().floors, floor.floorIndex);
+      if (synergies.length > 0) {
+        const synWrap = document.createElement("div");
+        synWrap.className = "hhr-synergy-strip";
+        for (const s of synergies) {
+          const pill = document.createElement("span");
+          pill.className = "hhr-synergy-pill";
+          pill.textContent = t(s.rule.labelKey);
+          synWrap.appendChild(pill);
+        }
+        copy.appendChild(synWrap);
+      }
+
       btn.append(thumb, copy);
-      btn.addEventListener("click", () => jumpToFloor(floor, true));
+      btn.addEventListener("click", () => {
+        if (!swapMode) {
+          jumpToFloor(floor, true);
+          return;
+        }
+        if (floor.floorIndex < 1) {
+          AudioManager.getInstance().playError();
+          showStatus(t("synergy.swap_pick"));
+          return;
+        }
+        if (isElevatorRideActive?.()) {
+          swapMode = false;
+          swapFirstFloorIndex = null;
+          AudioManager.getInstance().playError();
+          showStatus(t("synergy.swap_busy"));
+          renderBody();
+          return;
+        }
+        if (swapFirstFloorIndex === null) {
+          swapFirstFloorIndex = floor.floorIndex;
+          AudioManager.getInstance().playTap();
+          renderBody();
+          return;
+        }
+        if (swapFirstFloorIndex === floor.floorIndex) {
+          swapFirstFloorIndex = null;
+          AudioManager.getInstance().playTap();
+          renderBody();
+          return;
+        }
+        const a = swapFirstFloorIndex;
+        const b = floor.floorIndex;
+        if (gm.swapFloors(a, b)) {
+          AudioManager.getInstance().playPerfect();
+          showStatus(t("synergy.swap_done", { a, b }));
+        }
+        swapMode = false;
+        swapFirstFloorIndex = null;
+        renderBody();
+      });
       list.appendChild(btn);
     }
     bodyEl.appendChild(list);

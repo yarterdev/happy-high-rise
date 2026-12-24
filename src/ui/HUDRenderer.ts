@@ -11,6 +11,7 @@ import type { ElevatorSystem } from "../core/ElevatorSystem";
 import { CommercialFloor } from "../floors/CommercialFloor";
 import { GameManager } from "../systems/GameManager";
 import { t } from "../systems/I18n";
+import { SkyWeatherSystem } from "../systems/SkyWeatherSystem";
 import {
   COZY_PALETTE,
   drawBevelButton,
@@ -345,6 +346,21 @@ export class HUDRenderer {
       },
     );
     this.assets.drawSprite(ctx, "building", VIEWPORT_W - 18, 4, 12, 12);
+
+    // Compact cozy weather badge in Top HUD (raindrop.png during Cozy Rain)
+    const weather = SkyWeatherSystem.getInstance().getWeather();
+    if (weather === "rain") {
+      drawBevelButton(ctx, 52, 2, 16, 16, "parchment");
+      this.assets.drawSprite(ctx, "raindrop", 54, 4, 12, 12);
+    } else if (weather === "snow") {
+      drawBevelButton(ctx, 52, 2, 16, 16, "parchment");
+      ctx.fillStyle = "#8ab4e8";
+      ctx.fillRect(59, 6, 2, 8);
+      ctx.fillRect(56, 9, 8, 2);
+      ctx.fillRect(57, 7, 6, 6);
+      ctx.fillStyle = "#fffaf4";
+      ctx.fillRect(59, 9, 2, 2);
+    }
 
     // 2. Upper-left Mayor Cat Mission Portrait inside cozy oak/walnut frame
     const pr = this.portraitRect;

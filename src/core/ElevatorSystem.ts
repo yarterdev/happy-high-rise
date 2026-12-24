@@ -23,6 +23,8 @@ import {
 } from "../models/GameTypes";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
+import { SkyWeatherSystem } from "../systems/SkyWeatherSystem";
+import { getFloorTipMultiplier } from "../systems/SynergySystem";
 import { t } from "../systems/I18n";
 import { COZY_PALETTE, drawBevelButton, drawOakFrame } from "../ui/CozyCanvasUI";
 
@@ -158,6 +160,12 @@ export class ElevatorSystem {
   private keysHeld = new Set<string>();
   private seq = 1;
 
+  // Step 11: Elevator Combo Streaks (30s window once next passenger waits/boards; 3+ = HOT STREAK!)
+  private streakCount = 0;
+  private streakTimerSec = 0;
+  private overshotCurrentRide = false;
+  private passedTargetDuringRide = false;
+
   // Cozy oak/parchment Up/Down control panel positioned clear of the tutorial banner (y=294)
   private readonly panelRect: Rect = { x: 42, y: 178, w: 46, h: 86 };
   private readonly upBtnRect: Rect = { x: 49, y: 185, w: 32, h: 32 };
@@ -282,9 +290,23 @@ export class ElevatorSystem {
     return this.activePassenger;
   }
 
+  public getStreakCount(): number {
+    return this.streakCount;
+  }
+
+  public isHotStreak(): boolean {
+    return this.streakCount >= 3;
+  }
+
+  /** True when a passenger is aboard or cab is moving away from Lobby (disables SWAP FLOORS). */
+  public isRideActive(): boolean {
+    return this.activePassenger !== null && this.state !== "idle";
+  }
+
   public getSpeedPxPerSec(): number {
     const level = Math.max(1, GameManager.getInstance().getState().elevatorSpeedLevel);
-    return FLOOR_HEIGHT * (1.2 + 0.3 * level);
+    const streakBoost = this.isHotStreak() ? 1.15 : 1.0;
+    return FLOOR_HEIGHT * (1.2 + 0.3 * level) * streakBoost;
   }
 
   public getNearestFloorIndex(worldY = this.cabWorldY): number {
@@ -431,7 +453,8 @@ export class ElevatorSystem {
    *   when the cab is idle/unstarted at Lobby and no other modal is open.
    */
   public spawnPassenger(forceVip = false, forcedVipType?: VipType): QueuePassenger | null {
-    const wantsVip = forceVip || Math.random() < 0.15;
+    const vipChance = this.isHotStreak() ? 0.3 : 0.15;
+    const wantsVip = forceVip || Math.random() < vipChance;
 
     if (wantsVip) {
       if (this.vipQueue.length >= MAX_VIP_QUEUE_SIZE) {
@@ -847,12 +870,39 @@ export class ElevatorSystem {
     audio.haptic(15);
 
     const floorTopWorldY = Camera.getFloorTopWorldY(floorIndex);
+    const tipMult = getFloorTipMultiplier(gm.getState().floors, floorIndex);
     const tip = Math.round(
       (20 + floorIndex * 12) *
         (passenger.isVip ? 2.5 : 1) *
-        (1 + gm.getBuiltFloorCount() * 0.1),
+        (1 + gm.getBuiltFloorCount() * 0.1) *
+        tipMult,
     );
     gm.recordElevatorDelivery(passenger.isVip, tip);
+
+    // Step 11: Update Elevator Combo Streak (non-overshoot deliveries within 30s window)
+    if (this.overshotCurrentRide) {
+      this.streakCount = 1;
+      this.streakTimerSec = 30;
+    } else {
+      this.streakCount += 1;
+      this.streakTimerSec = 30;
+      if (this.streakCount >= 3) {
+        this.spawnPopup({
+          kind: "text",
+          x: SHAFT_WIDTH + 64,
+          y: floorTopWorldY + 18,
+          text: `${t("streak.hot")} ${this.streakCount}x`,
+          color: PALETTE.goldHighlight,
+          durationSec: 1.5,
+          worldSpace: true,
+        });
+        if (this.streakCount === 3) {
+          this.onToast?.(t("streak.hot_toast", { count: this.streakCount }));
+        }
+      }
+    }
+    this.overshotCurrentRide = false;
+    this.passedTargetDuringRide = false;
 
     this.spawnPopup({
       kind: "text",
@@ -1007,6 +1057,20 @@ export class ElevatorSystem {
     const reducedMotion = this.getReducedMotion();
     this.pulseTimeSec += dtSec;
 
+    // Step 11: 30s streak countdown starts once next passenger is waiting in queue or aboard
+    const passengerWaitingOrAboard =
+      this.activePassenger !== null ||
+      this.regularWaiting !== null ||
+      this.vipQueue.length > 0;
+    if (this.streakCount > 0 && passengerWaitingOrAboard) {
+      this.streakTimerSec = Math.max(0, this.streakTimerSec - dtSec);
+      if (this.streakTimerSec <= 0) {
+        this.streakCount = 0;
+        this.overshotCurrentRide = false;
+        this.passedTargetDuringRide = false;
+      }
+    }
+
     // Animate waiting VIPs in Lobby (gentle calm idle breathing)
     for (const p of this.vipQueue) {
       p.entity.updateIdleOnly(dtSec);
@@ -1137,6 +1201,17 @@ export class ElevatorSystem {
           this.velocityY = 0;
         } else {
           this.cabWorldY = nextY;
+        }
+
+        // Detect overshoot on regular passenger rides (passed above target floor doorway by > 16px)
+        if (!this.activePassenger.isVip && this.activePassenger.targetFloor !== null) {
+          const targetCabY = Camera.getFloorTopWorldY(this.activePassenger.targetFloor) + CAB_FLOOR_OFFSET_Y;
+          if (this.cabWorldY < targetCabY - 16) {
+            this.passedTargetDuringRide = true;
+            this.overshotCurrentRide = true;
+          } else if (this.passedTargetDuringRide && this.cabWorldY > targetCabY + 16) {
+            this.overshotCurrentRide = true;
+          }
         }
 
         // Once coasting settles down (or hits shaft end), float gently to the closest floor stop
@@ -1289,6 +1364,7 @@ export class ElevatorSystem {
 
   public renderWorld(ctx: CanvasRenderingContext2D, reducedMotion: boolean): void {
     const lobbyScreenY = this.camera.worldToScreenY(Camera.getFloorTopWorldY(0));
+    const isRaining = SkyWeatherSystem.getInstance().isCozyRain();
 
     // 1. Render up to 5 waiting VIPs inside Floor 0 (Arrivals)
     for (const p of this.vipQueue) {
@@ -1296,7 +1372,10 @@ export class ElevatorSystem {
       const footY = Math.round(lobbyScreenY + NPC_FOOT_Y);
       p.entity.renderAtFoot(ctx, this.assets, footX, footY, reducedMotion);
       const headTopY = footY - 22 + getHeadTopOffset(p.entity.speciesKey);
-      this.renderPassengerBubble(ctx, p, footX, headTopY - 8);
+      if (isRaining) {
+        this.assets.drawSprite(ctx, "umbrella_tiny", footX - 6, headTopY - 10, 12, 12);
+      }
+      this.renderPassengerBubble(ctx, p, footX, headTopY - (isRaining ? 16 : 8));
     }
 
     // 2. Render any unboarded regular passenger waiting at Arrivals doorway
@@ -1305,7 +1384,11 @@ export class ElevatorSystem {
       const footY = Math.round(lobbyScreenY + NPC_FOOT_Y);
       this.regularWaiting.entity.renderAtFoot(ctx, this.assets, footX, footY, reducedMotion);
       const headTopY = footY - 22 + getHeadTopOffset(this.regularWaiting.entity.speciesKey);
-      const bubbleY = this.regularWaiting.hatId !== "none" ? headTopY - 12 : headTopY - 8;
+      const hatOffset = this.regularWaiting.hatId !== "none" ? 4 : 0;
+      if (isRaining) {
+        this.assets.drawSprite(ctx, "umbrella_tiny", footX - 6, headTopY - 10 - hatOffset, 12, 12);
+      }
+      const bubbleY = headTopY - (isRaining ? 16 : 8) - hatOffset;
       this.renderPassengerBubble(ctx, this.regularWaiting, footX, bubbleY);
     }
 
@@ -1330,6 +1413,31 @@ export class ElevatorSystem {
     }
 
     this.assets.drawSprite(ctx, "elevator_cab", CAB_X, cabScreenY, CAB_W, CAB_H);
+
+    // 3b. Step 11 HOT STREAK gold sparkles around the cab
+    if (this.isHotStreak()) {
+      const sparkleCount = reducedMotion ? 2 : 5;
+      for (let i = 0; i < sparkleCount; i++) {
+        const phase = this.pulseTimeSec * 4.2 + i * 1.4;
+        const sx = Math.round(CAB_X + (i % 2 === 0 ? -1 : CAB_W + 1) + Math.sin(phase) * 2);
+        const sy = Math.round(cabScreenY + 8 + ((i * 9 + this.pulseTimeSec * 18) % 34));
+        ctx.fillStyle = i % 2 === 0 ? "#ffe484" : "#fff9d6";
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+      // Compact honey-gold streak badge pinned near bottom-right of cab frame
+      const badgeLabel = t("streak.badge", { count: this.streakCount });
+      const bw = Math.max(14, this.assets.measurePixelText(badgeLabel) + 6);
+      const bx = CAB_X + CAB_W - bw + 2;
+      const by = cabScreenY + CAB_H - 9;
+      ctx.fillStyle = PALETTE.inkOutline;
+      ctx.fillRect(bx, by, bw, 10);
+      ctx.fillStyle = COZY_PALETTE.honeyGold;
+      ctx.fillRect(bx + 1, by + 1, bw - 2, 8);
+      this.assets.drawPixelText(ctx, badgeLabel, bx + bw / 2, by + 5, COZY_PALETTE.espressoInk, {
+        align: "center",
+        baseline: "middle",
+      });
+    }
 
     // 4. Render passenger inside cab (clipped cleanly to doorway when riding / doors sliding)
     if (this.activePassenger && this.state !== "boarding_walk") {

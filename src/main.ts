@@ -7,9 +7,11 @@ import { CanvasStage } from "./engine/CanvasStage";
 import { InputManager } from "./engine/InputManager";
 import { AudioManager } from "./systems/AudioManager";
 import { GameManager } from "./systems/GameManager";
+import { SkyWeatherSystem } from "./systems/SkyWeatherSystem";
 import { openDevCheatModal } from "./ui/DevCheatModal";
 import { MAX_VIP_QUEUE_SIZE } from "./core/ElevatorSystem";
 import { ModalManager } from "./ui/ModalManager";
+import { openNewsFlashModal } from "./ui/NewsFlashModal";
 import { openOfflineModal } from "./ui/OfflineModal";
 
 const appEl = document.querySelector<HTMLElement>("#app");
@@ -62,6 +64,8 @@ declare global {
       towerView: TowerView;
       elevatorSystem: ReturnType<TowerView["getElevatorSystem"]>;
       triggerOfflineModal: (seconds?: number) => void;
+      skyWeather: SkyWeatherSystem;
+      openNewsFlash: (headlineIndex?: number) => void;
     };
   }
 }
@@ -89,6 +93,10 @@ window.__HHR__ = {
     const result = gm.processOfflineElapsed(seconds);
     openOfflineModal({ modalManager, result });
   },
+  skyWeather: SkyWeatherSystem.getInstance(),
+  openNewsFlash: (headlineIndex?: number) => {
+    openNewsFlashModal({ modalManager, headlineIndex });
+  },
 };
 
 if (import.meta.env.DEV) {
@@ -107,6 +115,13 @@ if (import.meta.env.DEV) {
         const es = towerView.getElevatorSystem();
         if (es.getVipQueue().length >= MAX_VIP_QUEUE_SIZE) return false;
         return es.spawnPassenger(true, vipType) !== null;
+      },
+      onCycleSkyWeather: () => {
+        const next = SkyWeatherSystem.getInstance().cycleSkyWeather();
+        towerView.showToast(`${next.sky} • ${next.weather}`);
+      },
+      onTriggerNewsFlash: () => {
+        openNewsFlashModal({ modalManager });
       },
       onToast: (msg) => towerView.showToast(msg),
     });

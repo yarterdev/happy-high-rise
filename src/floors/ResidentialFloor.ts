@@ -59,15 +59,7 @@ export class ResidentialFloor {
     const fx = SHAFT_WIDTH;
     const roomY = Math.round(screenY + HEADER_HEIGHT);
 
-    // 1. Soft daylight sky backdrop visible behind transparent apartment window cutouts
-    ctx.fillStyle = "#8dc8f7";
-    ctx.fillRect(fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
-    ctx.fillStyle = "#bce2ff";
-    ctx.fillRect(fx, roomY + 18, FLOOR_WIDTH, 16);
-    ctx.fillStyle = "#e6f5ff";
-    ctx.fillRect(fx, roomY + 26, FLOOR_WIDTH, 12);
-
-    // 2. Flat orthographic apartment shell (walls, windows, wainscoting, floorboards)
+    // 1. Flat orthographic apartment shell (transparent windows show live SkyWeatherSystem behind tower)
     this.assets.drawSprite(ctx, floor.spriteKey, fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
 
     // 3. 3-slot decor drawn behind walking Neighbors (wall -> floor -> accent)

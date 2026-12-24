@@ -4,6 +4,8 @@ import type { CommercialCategory, FloorData, NeighborData } from "../models/Game
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t } from "../systems/I18n";
+import { SkyWeatherSystem } from "../systems/SkyWeatherSystem";
+import { getFloorSynergies } from "../systems/SynergySystem";
 import type { ModalManager } from "./ModalManager";
 
 export interface OpenCommercialInspectOptions {
@@ -462,6 +464,27 @@ export function openCommercialInspectModal(options: OpenCommercialInspectOptions
 
     root.innerHTML = "";
     root.appendChild(renderHeader(floor));
+
+    const synergies = getFloorSynergies(gm.getState().floors, floor.floorIndex);
+    const showCozyRush = floor.type === "food" && SkyWeatherSystem.getInstance().isCozyRain();
+    if (showCozyRush || synergies.length > 0) {
+      const strip = document.createElement("div");
+      strip.className = "hhr-synergy-strip";
+      if (showCozyRush) {
+        const rush = document.createElement("span");
+        rush.className = "hhr-synergy-pill is-rain";
+        rush.textContent = t("weather.cozy_rush");
+        strip.appendChild(rush);
+      }
+      for (const s of synergies) {
+        const pill = document.createElement("span");
+        pill.className = "hhr-synergy-pill";
+        pill.textContent = t(s.rule.labelKey);
+        strip.appendChild(pill);
+      }
+      root.appendChild(strip);
+    }
+
     if (statusMsg) {
       const alert = document.createElement("div");
       alert.className = "hhr-res-status";

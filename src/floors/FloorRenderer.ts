@@ -81,6 +81,7 @@ export class FloorRenderer {
     floor: FloorData,
     screenY: number,
     isSelectedFlash = false,
+    synergyColor?: string,
   ): void {
     const sy = Math.round(screenY);
     if (!this.isVisible(sy)) return;
@@ -139,12 +140,20 @@ export class FloorRenderer {
       });
     }
 
-    // 3. Floor Divider Slab (2px at sy + 66)
+    // 3. Floor Divider Slab (2px at sy + 66) with glowing synergy link pips when active
     const slabY = sy + HEADER_HEIGHT + ROOM_HEIGHT;
     ctx.fillStyle = "#3a4568";
     ctx.fillRect(fx, slabY, FLOOR_WIDTH, 1);
     ctx.fillStyle = PALETTE.inkOutline;
     ctx.fillRect(fx, slabY + 1, FLOOR_WIDTH, SLAB_HEIGHT - 1);
+    if (synergyColor) {
+      ctx.fillStyle = synergyColor;
+      for (let px = fx + 12; px < fx + FLOOR_WIDTH - 8; px += 22) {
+        ctx.fillRect(px, slabY, 6, 1);
+        ctx.fillRect(px + 2, slabY - 1, 2, 1);
+        ctx.fillRect(px + 2, slabY + 1, 2, 1);
+      }
+    }
   }
 
   public renderCommercialActionButton(
