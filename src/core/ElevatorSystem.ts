@@ -24,6 +24,7 @@ import {
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { t } from "../systems/I18n";
+import { COZY_PALETTE, drawBevelButton, drawOakFrame } from "../ui/CozyCanvasUI";
 
 export const CAB_X = 3;
 export const CAB_W = 30;
@@ -128,6 +129,7 @@ export class ElevatorSystem {
   private readonly spawnPopup: (popup: Omit<FloatingPopup, "ageSec">) => void;
   private readonly onVipArrived?: (vip: QueuePassenger) => void;
   private readonly onVipDropConfirm?: (event: VipDropConfirmEvent) => void;
+  private readonly onLevelMoverRelocate?: (floorIndex: number) => void;
   private readonly onPassengerDelivered?: (event: DeliveredPassengerEvent) => void;
   private readonly onToast?: (message: string) => void;
   private readonly isModalOpen?: () => boolean;
@@ -156,12 +158,12 @@ export class ElevatorSystem {
   private keysHeld = new Set<string>();
   private seq = 1;
 
-  // Beveled Up/Down control panel matching reference 5889.png (lower-left beside shaft)
-  private readonly panelRect: Rect = { x: 42, y: 242, w: 46, h: 86 };
-  private readonly upBtnRect: Rect = { x: 49, y: 249, w: 32, h: 32 };
-  private readonly downBtnRect: Rect = { x: 49, y: 289, w: 32, h: 32 };
+  // Cozy oak/parchment Up/Down control panel positioned clear of the tutorial banner (y=294)
+  private readonly panelRect: Rect = { x: 42, y: 178, w: 46, h: 86 };
+  private readonly upBtnRect: Rect = { x: 49, y: 185, w: 32, h: 32 };
+  private readonly downBtnRect: Rect = { x: 49, y: 225, w: 32, h: 32 };
   // Compact "LOBBY" button right beneath Up/Down panel (shown strictly while riding a VIP)
-  private readonly returnLobbyRect: Rect = { x: 42, y: 331, w: 46, h: 24 };
+  private readonly returnLobbyRect: Rect = { x: 42, y: 267, w: 46, h: 24 };
 
   constructor(options: {
     assets: AssetLoader;
@@ -170,6 +172,7 @@ export class ElevatorSystem {
     spawnPopup: (popup: Omit<FloatingPopup, "ageSec">) => void;
     onVipArrived?: (vip: QueuePassenger) => void;
     onVipDropConfirm?: (event: VipDropConfirmEvent) => void;
+    onLevelMoverRelocate?: (floorIndex: number) => void;
     onPassengerDelivered?: (event: DeliveredPassengerEvent) => void;
     onToast?: (message: string) => void;
     isModalOpen?: () => boolean;
@@ -180,6 +183,7 @@ export class ElevatorSystem {
     this.spawnPopup = options.spawnPopup;
     this.onVipArrived = options.onVipArrived;
     this.onVipDropConfirm = options.onVipDropConfirm;
+    this.onLevelMoverRelocate = options.onLevelMoverRelocate;
     this.onPassengerDelivered = options.onPassengerDelivered;
     this.onToast = options.onToast;
     this.isModalOpen = options.isModalOpen;
@@ -378,7 +382,18 @@ export class ElevatorSystem {
       : null;
     const species = ALL_SPECIES[Math.floor(Math.random() * ALL_SPECIES.length)];
     const hatId = isVip ? "none" : RANDOM_HATS[Math.floor(Math.random() * RANDOM_HATS.length)];
-    const targetFloor = isVip ? null : 1 + Math.floor(Math.random() * maxBuilt);
+
+    // Whenever any Residential floor has open slots (< 4), include prospective move-ins
+    // in the Lobby elevator spawn pool specifically requesting that apartment floor
+    let targetFloor: number | null = null;
+    if (!isVip) {
+      const openApts = gm.getOpenApartmentFloors();
+      if (openApts.length > 0 && Math.random() < 0.55) {
+        targetFloor = openApts[Math.floor(Math.random() * openApts.length)].floorIndex;
+      } else {
+        targetFloor = 1 + Math.floor(Math.random() * maxBuilt);
+      }
+    }
     const spriteKey: SpriteCharacterKey = isVip && vipType ? `vip_${vipType}` : species;
 
     const entity = new NPCEntity({
@@ -578,10 +593,31 @@ export class ElevatorSystem {
 
   /**
    * Resolves the VIP drop-off confirmation modal shown when a VIP stops on a floor >= 1.
+   * For vip_level_mover on any built Residential/Commercial floor, opens the free Move Level
+   * picker without consuming the VIP until a destination swap is picked.
    */
   public resolveVipDropConfirm(choice: "use" | "keep_riding" | "return_lobby"): void {
     if (this.state !== "vip_confirm" || !this.activePassenger?.isVip) return;
     if (choice === "use") {
+      if (this.activePassenger.vipType === "level_mover") {
+        const gm = GameManager.getInstance();
+        const dest = gm.getFloor(this.settleFloor);
+        if (!dest || dest.floorIndex < 1 || dest.type === "lobby" || dest.type === "cargo_bay") {
+          // Non-movable floor: show clear hint WITHOUT consuming VIP
+          this.onToast?.(t("vip.mover_invalid_floor"));
+          this.controlsOpen = true;
+          this.touchDir = 0;
+          this.keysHeld.clear();
+          this.camera.setScrollLocked(true);
+          this.state = "boarded_waiting";
+          return;
+        }
+        // Built Residential or Commercial floor -> let player pick a free swap position
+        if (gm.canRelocateFloor(this.settleFloor) && this.onLevelMoverRelocate) {
+          this.onLevelMoverRelocate(this.settleFloor);
+          return;
+        }
+      }
       this.completeDelivery(this.activePassenger, this.settleFloor);
       return;
     }
@@ -590,6 +626,81 @@ export class ElevatorSystem {
       return;
     }
     // Keep riding: keep VIP aboard, close doors upstairs, keep Up/Down ready
+    this.controlsOpen = true;
+    this.touchDir = 0;
+    this.keysHeld.clear();
+    this.camera.setScrollLocked(true);
+    this.state = "boarded_waiting";
+  }
+
+  /** Called by TowerView after MoveLevelModal successfully swaps two floors. */
+  public finishLevelMoverRelocation(newFloorIndex: number, floorName: string, targetName?: string): void {
+    if (this.state !== "vip_confirm" || !this.activePassenger?.isVip) return;
+    const gm = GameManager.getInstance();
+    const audio = AudioManager.getInstance();
+    const passenger = this.activePassenger;
+
+    audio.playBuild();
+    audio.playDing();
+    audio.haptic(18);
+
+    const floorTopY = Camera.getFloorTopWorldY(newFloorIndex);
+    const tip = Math.round(
+      (20 + newFloorIndex * 12) * 2.5 * (1 + gm.getBuiltFloorCount() * 0.1),
+    );
+    gm.recordElevatorDelivery(true, tip);
+
+    this.spawnPopup({
+      kind: "text",
+      x: SHAFT_WIDTH + 92,
+      y: floorTopY + 24,
+      text: "MOVED!",
+      color: PALETTE.emeraldButton,
+      durationSec: 1.6,
+      worldSpace: true,
+    });
+    this.spawnPopup({
+      kind: "heart",
+      x: SHAFT_WIDTH + 54,
+      y: floorTopY + 30,
+      durationSec: 1.4,
+      worldSpace: true,
+    });
+    this.spawnPopup({
+      kind: "text",
+      x: SHAFT_WIDTH + 128,
+      y: floorTopY + 36,
+      text: `+${tip}`,
+      color: PALETTE.goldHighlight,
+      durationSec: 1.4,
+      worldSpace: true,
+    });
+
+    if (targetName) {
+      this.onToast?.(t("vip.mover_done", { source: floorName, target: targetName }));
+    }
+
+    this.onPassengerDelivered?.({
+      entity: passenger.entity,
+      floorIndex: newFloorIndex,
+      movedInNeighbor: null,
+      isVip: true,
+    });
+
+    this.activePassenger = null;
+    this.returningVipToLobby = false;
+    this.controlsOpen = false;
+    this.touchDir = 0;
+    this.keysHeld.clear();
+    this.camera.setScrollLocked(false);
+    gm.evaluateTutorialProgress();
+    this.state = "returning_wait";
+    this.returnWaitSec = RETURN_DELAY_SEC;
+  }
+
+  /** Called when the player cancels MoveLevelModal — keeps the VIP unconsumed! */
+  public cancelLevelMoverRelocation(): void {
+    if (this.state !== "vip_confirm" || !this.activePassenger?.isVip) return;
     this.controlsOpen = true;
     this.touchDir = 0;
     this.keysHeld.clear();
@@ -835,9 +946,16 @@ export class ElevatorSystem {
       });
     }
 
-    // Auto-move non-VIP passengers into an open built apartment if available
+    // Auto-move non-VIP passengers ONLY when delivered to an open built Residential floor
     let movedInNeighbor: NeighborData | null = null;
-    if (!passenger.isVip) {
+    const destFloor = gm.getFloor(floorIndex);
+    if (
+      !passenger.isVip &&
+      destFloor &&
+      destFloor.type === "residential" &&
+      destFloor.constructionRemainingSec <= 0 &&
+      destFloor.residentIds.length < 4
+    ) {
       movedInNeighbor = gm.moveInNewNeighbor(passenger.species, passenger.hatId, floorIndex);
       if (movedInNeighbor) {
         const homeTopY = Camera.getFloorTopWorldY(movedInNeighbor.homeFloorIndex);
@@ -1054,6 +1172,9 @@ export class ElevatorSystem {
             this.state = "doors_opening";
           } else {
             AudioManager.getInstance().playTap();
+            if (this.activePassenger.isVip && this.activePassenger.vipType === "level_mover" && this.settleFloor <= 0) {
+              this.onToast?.(t("vip.mover_invalid_floor"));
+            }
             if (this.settleFloor === 0) {
               this.camera.setScrollLocked(false);
             }
@@ -1316,56 +1437,83 @@ export class ElevatorSystem {
     if (!this.isControlsVisible()) return;
 
     const p = this.panelRect;
-    // Outer deep navy/cyan beveled panel matching reference 5889.png
-    this.assets.drawNineSlice(ctx, "btn_blue_tile", p.x, p.y, p.w, p.h, 4);
+    // Cozy oak/walnut beveled elevator control frame matching main screen HUD
+    drawOakFrame(ctx, p.x, p.y, p.w, p.h);
 
     const dir = this.getActiveDirection();
     const upOffset = dir === -1 ? 1 : 0;
-    this.assets.drawSprite(
+    drawBevelButton(
       ctx,
-      "arrow_up",
       this.upBtnRect.x,
       this.upBtnRect.y + upOffset,
       this.upBtnRect.w,
       this.upBtnRect.h,
+      dir === -1 ? "honey" : "parchment",
+    );
+    this.drawCozyArrow(
+      ctx,
+      this.upBtnRect.x + this.upBtnRect.w / 2,
+      this.upBtnRect.y + this.upBtnRect.h / 2 + upOffset,
+      "up",
     );
 
     const downOffset = dir === 1 ? 1 : 0;
-    this.assets.drawSprite(
+    drawBevelButton(
       ctx,
-      "arrow_down",
       this.downBtnRect.x,
       this.downBtnRect.y + downOffset,
       this.downBtnRect.w,
       this.downBtnRect.h,
+      dir === 1 ? "honey" : "parchment",
+    );
+    this.drawCozyArrow(
+      ctx,
+      this.downBtnRect.x + this.downBtnRect.w / 2,
+      this.downBtnRect.y + this.downBtnRect.h / 2 + downOffset,
+      "down",
     );
 
     // Compact "LOBBY" return button strictly when riding a VIP
     if (this.activePassenger?.isVip) {
       const r = this.returnLobbyRect;
       const lobbyFull = this.vipQueue.length >= MAX_VIP_QUEUE_SIZE;
-      this.assets.drawNineSlice(
-        ctx,
-        lobbyFull ? "panel_hud_bar" : "btn_gold_frame",
-        r.x,
-        r.y,
-        r.w,
-        r.h,
-        4,
-      );
+      drawBevelButton(ctx, r.x, r.y, r.w, r.h, lobbyFull ? "parchment" : "honey");
       this.assets.drawPixelText(
         ctx,
         t("vip.to_lobby_btn"),
         r.x + r.w / 2,
         r.y + r.h / 2,
-        lobbyFull ? "#8f98ab" : PALETTE.goldHighlight,
+        lobbyFull ? COZY_PALETTE.espressoMuted : COZY_PALETTE.espressoInk,
         {
           align: "center",
           baseline: "middle",
-          shadowColor: PALETTE.inkOutline,
           maxWidth: r.w - 6,
         },
       );
+    }
+  }
+
+  private drawCozyArrow(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    direction: "up" | "down",
+  ): void {
+    const x = Math.round(cx);
+    const y = Math.round(cy);
+    ctx.fillStyle = COZY_PALETTE.walnutWood;
+    if (direction === "up") {
+      ctx.fillRect(x - 1, y - 6, 2, 2);
+      ctx.fillRect(x - 3, y - 4, 6, 2);
+      ctx.fillRect(x - 5, y - 2, 10, 2);
+      ctx.fillRect(x - 7, y, 14, 2);
+      ctx.fillRect(x - 3, y + 2, 6, 5);
+    } else {
+      ctx.fillRect(x - 3, y - 7, 6, 5);
+      ctx.fillRect(x - 7, y - 2, 14, 2);
+      ctx.fillRect(x - 5, y, 10, 2);
+      ctx.fillRect(x - 3, y + 2, 6, 2);
+      ctx.fillRect(x - 1, y + 4, 2, 2);
     }
   }
 

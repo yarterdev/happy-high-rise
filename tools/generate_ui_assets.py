@@ -593,20 +593,20 @@ def generate_icons() -> None:
         "....ooooo...",
     ], {"o": INK, "B": BUTTER, "Y": GOLD, "G": GOLD_MID, "D": GOLD_DARK}), "icons/keyhole.png")
 
-    # wrench (Settings icon)
+    # wrench (Settings icon) — crisp 12x12 diagonal open-jaw wrench with dark outline
     save_img(draw_ascii_sprite([
-        ".......ooo..",
-        "......oSSWo.",
-        ".....oSS.oo.",
-        ".....oS..So.",
-        "....oSSSWS..",
-        "...oSSSoo...",
-        "..oSSSo.....",
-        ".oSDSo......",
-        "oSDSDo......",
-        "oDDDo.......",
+        "......ooo.oo",
+        ".....oWWSWWo",
+        "....oWSW..o.",
+        "....oWS..oo.",
+        "....oWSSSoo.",
+        "....oSSWSDo.",
+        "...oWWSWDo..",
+        "..oWSWDo....",
+        ".oWSWDo.....",
+        "oWSDDo......",
+        "oSDDo.......",
         ".ooo........",
-        "............",
     ], {"o": INK, "W": WHITE, "S": STONE, "D": GRAY}), "icons/wrench.png")
 
     # camera (Photo Mode icon)

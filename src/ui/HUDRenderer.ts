@@ -11,6 +11,12 @@ import type { ElevatorSystem } from "../core/ElevatorSystem";
 import { CommercialFloor } from "../floors/CommercialFloor";
 import { GameManager } from "../systems/GameManager";
 import { t } from "../systems/I18n";
+import {
+  COZY_PALETTE,
+  drawBevelButton,
+  drawOakFrame,
+  drawWoodBar,
+} from "./CozyCanvasUI";
 
 interface Rect {
   x: number;
@@ -73,6 +79,7 @@ export class HUDRenderer {
   private readonly coinPlusRect: Rect = { x: 64, y: VIEWPORT_H - BOTTOM_HUD_HEIGHT + 5, w: 14, h: 14 };
   private readonly crystalPlusRect: Rect = { x: 132, y: VIEWPORT_H - BOTTOM_HUD_HEIGHT + 5, w: 14, h: 14 };
   private readonly menuBtnRect: Rect = { x: 152, y: VIEWPORT_H - BOTTOM_HUD_HEIGHT + 2, w: 62, h: 20 };
+  private readonly menuHitRect: Rect = { x: 150, y: VIEWPORT_H - BOTTOM_HUD_HEIGHT, w: 66, h: BOTTOM_HUD_HEIGHT };
 
   constructor(assets: AssetLoader, callbacks: HUDCallbacks) {
     this.assets = assets;
@@ -260,7 +267,7 @@ export class HUDRenderer {
       this.callbacks.onOpenStore();
       return true;
     }
-    if (pointInRect(pt, this.menuBtnRect)) {
+    if (pointInRect(pt, this.menuHitRect)) {
       this.callbacks.onOpenMenu();
       return true;
     }
@@ -309,81 +316,79 @@ export class HUDRenderer {
     const gm = GameManager.getInstance();
     const state = gm.getState();
 
-    // 1. Top Utility Bar (y: 0..20)
-    this.assets.drawNineSlice(ctx, "panel_hud_bar", 0, 0, VIEWPORT_W, TOP_HUD_HEIGHT, 4);
+    // 1. Top Oak/Walnut Utility Bar (y: 0..20)
+    drawWoodBar(ctx, 0, 0, VIEWPORT_W, TOP_HUD_HEIGHT, true);
 
-    // Left Population pill
-    this.assets.drawNineSlice(ctx, "btn_blue_tile", 2, 2, 48, 16, 4);
+    // Left Population pill (cream parchment + espresso text)
+    drawBevelButton(ctx, 2, 2, 48, 16, "parchment");
     this.assets.drawSprite(ctx, "person", 6, 4, 12, 12);
-    this.assets.drawPixelText(ctx, String(state.neighbors.length), 21, 10, "#fff6e5", {
+    this.assets.drawPixelText(ctx, String(state.neighbors.length), 21, 10, COZY_PALETTE.espressoInk, {
       baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
     });
 
     // Center Camera / Photo Mode button
     const cr = this.cameraBtnRect;
-    this.assets.drawNineSlice(ctx, "btn_blue_tile", cr.x, cr.y, cr.w, cr.h, 4);
+    drawBevelButton(ctx, cr.x, cr.y, cr.w, cr.h, "parchment");
     this.assets.drawSprite(ctx, "camera", cr.x + 8, cr.y + 3, 12, 12);
 
     // Right Floor Count pill
-    this.assets.drawNineSlice(ctx, "btn_blue_tile", VIEWPORT_W - 50, 2, 48, 16, 4);
+    drawBevelButton(ctx, VIEWPORT_W - 50, 2, 48, 16, "parchment");
     this.assets.drawPixelText(
       ctx,
       String(gm.getBuiltFloorCount()),
       VIEWPORT_W - 21,
       10,
-      "#fff6e5",
+      COZY_PALETTE.espressoInk,
       {
         align: "right",
         baseline: "middle",
-        shadowColor: PALETTE.inkOutline,
       },
     );
     this.assets.drawSprite(ctx, "building", VIEWPORT_W - 18, 4, 12, 12);
 
-    // 2. Upper-left Mayor Cat Mission Portrait (matching 5888.png)
+    // 2. Upper-left Mayor Cat Mission Portrait inside cozy oak/walnut frame
     const pr = this.portraitRect;
-    this.assets.drawNineSlice(ctx, "panel_purple_modal", pr.x, pr.y, pr.w, pr.h, 4);
+    drawOakFrame(ctx, pr.x, pr.y, pr.w, pr.h);
     this.assets.drawSprite(ctx, "mission_portrait", pr.x + 4, pr.y + 4, 24, 24);
     const activeBounty = gm.getActiveBountyTarget();
     const hasCompletedMission = state.missions.some((m) => m.completed && !m.claimed);
     if (activeBounty) {
       ctx.fillStyle = PALETTE.inkOutline;
       ctx.fillRect(pr.x + pr.w - 11, pr.y + pr.h - 11, 12, 12);
-      ctx.fillStyle = PALETTE.goldHighlight;
+      ctx.fillStyle = COZY_PALETTE.honeyGold;
       ctx.fillRect(pr.x + pr.w - 10, pr.y + pr.h - 10, 10, 10);
       this.assets.drawSprite(ctx, "magnifying_glass", pr.x + pr.w - 11, pr.y + pr.h - 11, 12, 12);
     } else if (hasCompletedMission) {
       ctx.fillStyle = PALETTE.inkOutline;
       ctx.fillRect(pr.x + pr.w - 8, pr.y - 1, 9, 9);
-      ctx.fillStyle = PALETTE.emeraldButton;
+      ctx.fillStyle = COZY_PALETTE.sageBtn;
       ctx.fillRect(pr.x + pr.w - 7, pr.y, 7, 7);
     }
 
-    // 3. Dynamic 5-button Action Tray at y = 334
+    // 3. Dynamic 5-button Action Tray at y = 334 (cozy matching palette)
     const trayItems = this.computeActionTray(elevator);
     for (const item of trayItems) {
       const r = item.rect;
-      let frameKey = "btn_yellow_action";
+      let variant: "sage" | "honey" | "terracotta" | "parchment" = "honey";
       let iconKey = "alert_excl";
       if (item.kind === "vip") {
-        frameKey = "btn_green";
+        variant = "sage";
         iconKey = "vip_crown";
       } else if (item.kind === "alert") {
-        frameKey = "btn_yellow_action";
+        variant = "honey";
         iconKey = "alert_excl";
       } else if (item.kind === "build") {
-        frameKey = "btn_red_x";
+        variant = "terracotta";
         iconKey = "hammer";
       } else if (item.kind === "stock") {
-        frameKey = "btn_gold_frame";
+        variant = "honey";
         iconKey = "stock_box";
       } else if (item.kind === "elevator") {
-        frameKey = elevator.isControlsOpen() ? "btn_gold_frame" : "btn_red_x";
+        variant = elevator.isControlsOpen() ? "honey" : "terracotta";
         iconKey = "elev_arrows";
       }
 
-      this.assets.drawNineSlice(ctx, frameKey, r.x, r.y, r.w, r.h, 4);
+      drawBevelButton(ctx, r.x, r.y, r.w, r.h, variant);
       this.assets.drawSprite(ctx, iconKey, r.x + 6, r.y + 6, 12, 12);
 
       if (item.badge) {
@@ -393,43 +398,41 @@ export class HUDRenderer {
         const by = Math.round(r.y - 3);
         ctx.fillStyle = PALETTE.inkOutline;
         ctx.fillRect(bx, by, bw, bh);
-        ctx.fillStyle = item.kind === "vip" || item.badge === "V" ? PALETTE.goldHighlight : "#fff6e5";
+        ctx.fillStyle = item.kind === "vip" || item.badge === "V" ? COZY_PALETTE.honeyHi : COZY_PALETTE.parchmentCard;
         ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
-        this.assets.drawPixelText(ctx, item.badge, bx + bw / 2, by + bh / 2, PALETTE.inkOutline, {
+        this.assets.drawPixelText(ctx, item.badge, bx + bw / 2, by + bh / 2, COZY_PALETTE.espressoInk, {
           align: "center",
           baseline: "middle",
         });
       }
     }
 
-    // 4. Bottom HUD Bar (y: 360..384)
+    // 4. Bottom Oak/Walnut HUD Bar (y: 360..384)
     const by = VIEWPORT_H - BOTTOM_HUD_HEIGHT;
-    this.assets.drawNineSlice(ctx, "panel_hud_bar", 0, by, VIEWPORT_W, BOTTOM_HUD_HEIGHT, 4);
+    drawWoodBar(ctx, 0, by, VIEWPORT_W, BOTTOM_HUD_HEIGHT, false);
 
-    // Coins pill + [+]
-    this.assets.drawNineSlice(ctx, "btn_blue_tile", 2, by + 3, 76, 18, 4);
+    // Coins pill + honey [+]
+    drawBevelButton(ctx, 2, by + 3, 76, 18, "parchment");
     this.assets.drawSprite(ctx, "coin", 5, by + 6, 12, 12);
-    this.assets.drawPixelText(ctx, gm.getCoins().toFormattedString(), 19, by + 12, PALETTE.goldHighlight, {
+    this.assets.drawPixelText(ctx, gm.getCoins().toFormattedString(), 19, by + 12, COZY_PALETTE.espressoInk, {
       baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
       maxWidth: 42,
     });
     this.drawPlusTile(ctx, this.coinPlusRect);
 
-    // Crystals pill + [+]
-    this.assets.drawNineSlice(ctx, "btn_blue_tile", 82, by + 3, 66, 18, 4);
+    // Crystals pill + honey [+]
+    drawBevelButton(ctx, 82, by + 3, 66, 18, "parchment");
     this.assets.drawSprite(ctx, "crystal", 85, by + 6, 12, 12);
-    this.assets.drawPixelText(ctx, String(gm.getCrystals()), 99, by + 12, "#9ed4ff", {
+    this.assets.drawPixelText(ctx, String(gm.getCrystals()), 99, by + 12, COZY_PALETTE.espressoInk, {
       baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
       maxWidth: 32,
     });
     this.drawPlusTile(ctx, this.crystalPlusRect);
 
-    // Green MENU button
+    // Sage-green MENU button
     const mr = this.menuBtnRect;
-    this.assets.drawNineSlice(ctx, "btn_green", mr.x, mr.y, mr.w, mr.h, 4);
-    this.assets.drawPixelText(ctx, t("hud.menu"), mr.x + mr.w / 2, mr.y + mr.h / 2, "#fff6e5", {
+    drawBevelButton(ctx, mr.x, mr.y, mr.w, mr.h, "sage");
+    this.assets.drawPixelText(ctx, t("hud.menu"), mr.x + mr.w / 2, mr.y + mr.h / 2, COZY_PALETTE.creamText, {
       align: "center",
       baseline: "middle",
       shadowColor: PALETTE.inkOutline,
@@ -437,11 +440,8 @@ export class HUDRenderer {
   }
 
   private drawPlusTile(ctx: CanvasRenderingContext2D, r: Rect): void {
-    this.assets.drawNineSlice(ctx, "btn_blue_tile", r.x, r.y, r.w, r.h, 3);
-    ctx.fillStyle = PALETTE.inkOutline;
-    ctx.fillRect(r.x + 7, r.y + 5, 1, 5);
-    ctx.fillRect(r.x + 5, r.y + 7, 5, 1);
-    ctx.fillStyle = "#fff6e5";
+    drawBevelButton(ctx, r.x, r.y, r.w, r.h, "honey");
+    ctx.fillStyle = COZY_PALETTE.espressoInk;
     ctx.fillRect(r.x + 6, r.y + 4, 2, 6);
     ctx.fillRect(r.x + 4, r.y + 6, 6, 2);
   }

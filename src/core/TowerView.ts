@@ -37,10 +37,14 @@ import { GameManager } from "../systems/GameManager";
 import { t } from "../systems/I18n";
 import { openAddLevelModal } from "../ui/AddLevelModal";
 import { openCommercialInspectModal } from "../ui/CommercialInspectModal";
+import { COZY_PALETTE, drawParchmentPanel } from "../ui/CozyCanvasUI";
 import { openFloorRenameModal } from "../ui/FloorRenameModal";
 import { HUDRenderer } from "../ui/HUDRenderer";
+import { openMainMenuGrid } from "../ui/MainMenuGrid";
 import type { ModalManager } from "../ui/ModalManager";
+import { openMoveLevelModal } from "../ui/MoveLevelModal";
 import { openResidentialInspectModal } from "../ui/ResidentialInspectModal";
+import { openStoreSubMenu } from "../ui/StoreSubMenu";
 import { TutorialOverlay } from "../ui/TutorialOverlay";
 import { openVipChoiceModal, openVipDropConfirmModal } from "../ui/VipChoiceModal";
 import { ElevatorSystem, MAX_VIP_QUEUE_SIZE } from "./ElevatorSystem";
@@ -101,6 +105,7 @@ export class TowerView {
   private flashTimerSec = 0;
   private toastText: string | null = null;
   private toastTimerSec = 0;
+  private toastRect: Rect | null = null;
   private coupleHeartTimerSec = 2.5;
   private ambientShopTimerSec = 4.5;
   private ambientSeq = 1;
@@ -152,6 +157,22 @@ export class TowerView {
           onReturnToLobby: () => this.elevatorSystem.resolveVipDropConfirm("return_lobby"),
         });
       },
+      onLevelMoverRelocate: (sourceFloorIndex) => {
+        openMoveLevelModal({
+          modalManager: this.modalManager,
+          sourceFloorIndex,
+          onMoved: ({ targetIndex, floorName, targetName }) => {
+            this.camera.panToFloor(targetIndex);
+            this.flashFloorIndex = targetIndex;
+            this.flashTimerSec = 0.55;
+            this.syncNpcEntities();
+            this.elevatorSystem.finishLevelMoverRelocation(targetIndex, floorName, targetName);
+          },
+          onCancel: () => {
+            this.elevatorSystem.cancelLevelMoverRelocation();
+          },
+        });
+      },
       onPassengerDelivered: ({ entity, floorIndex, movedInNeighbor }) => {
         if (movedInNeighbor && movedInNeighbor.homeFloorIndex === floorIndex) {
           // Permanent apartment resident walks directly out of the cab doorway and stays!
@@ -186,11 +207,32 @@ export class TowerView {
       },
       onOpenMenu: () => {
         AudioManager.getInstance().playTap();
-        this.showToast(t("hud.menu_soon"));
+        openMainMenuGrid({
+          modalManager: this.modalManager,
+          onPanToFloor: (fi) => this.camera.panToFloor(fi),
+          onOpenResidential: (fi) => this.openResidentialModal(fi),
+          onOpenCommercial: (fi) => this.openCommercialModal(fi),
+          onSpawnVip: () => {
+            if (this.elevatorSystem.getVipQueue().length >= MAX_VIP_QUEUE_SIZE) {
+              return false;
+            }
+            return this.elevatorSystem.spawnPassenger(true) !== null;
+          },
+          onToast: (msg) => this.showToast(msg),
+        });
       },
       onOpenStore: () => {
         AudioManager.getInstance().playTap();
-        this.showToast(t("hud.store_soon"));
+        openStoreSubMenu({
+          modalManager: this.modalManager,
+          onSpawnVip: () => {
+            if (this.elevatorSystem.getVipQueue().length >= MAX_VIP_QUEUE_SIZE) {
+              return false;
+            }
+            return this.elevatorSystem.spawnPassenger(true) !== null;
+          },
+          onToast: (msg) => this.showToast(msg),
+        });
       },
       onMissionPortraitTap: () => {
         AudioManager.getInstance().playTap();
@@ -216,6 +258,11 @@ export class TowerView {
     });
     this.tutorial = new TutorialOverlay(assets);
 
+    // Protect fixed HUD bars (including bottom-right MENU) from canvas drag/elevator hijacking
+    this.input.setHudRectChecker(
+      (pt) => pt.y < TOP_HUD_HEIGHT || pt.y >= VIEWPORT_H - BOTTOM_HUD_HEIGHT,
+    );
+
     this.syncNpcEntities();
     this.cleanups.push(
       GameManager.getInstance().on("stateChanged", () => {
@@ -224,9 +271,16 @@ export class TowerView {
       }),
     );
 
-    // Z-order layer: HUD, Photo Mode 1-tap snap, Action Tray & Tutorial SKIP
+    // Z-order layer: HUD, Photo Mode 1-tap snap, toast tap-to-dismiss, Action Tray & Tutorial SKIP
     this.cleanups.push(
       this.input.registerHitLayer("hud", (pt) => {
+        if (this.toastText && this.toastTimerSec > 0 && this.toastRect && pointInRect(pt, this.toastRect)) {
+          this.toastText = null;
+          this.toastTimerSec = 0;
+          this.toastRect = null;
+          AudioManager.getInstance().playTap();
+          return true;
+        }
         if (this.hud.handleTap(pt, this.elevatorSystem, () => this.snapAndExitPhotoMode())) {
           return true;
         }
@@ -572,7 +626,7 @@ export class TowerView {
 
   private showToast(msg: string): void {
     this.toastText = msg;
-    this.toastTimerSec = 1.6;
+    this.toastTimerSec = 5.5;
   }
 
   public update(dtSec: number): void {
@@ -586,6 +640,7 @@ export class TowerView {
       this.toastTimerSec = Math.max(0, this.toastTimerSec - dtSec);
       if (this.toastTimerSec === 0) {
         this.toastText = null;
+        this.toastRect = null;
       }
     }
 
@@ -877,18 +932,52 @@ export class TowerView {
     // 11. Non-intrusive 3-step Mayor Cat onboarding banner (new saves only)
     this.tutorial.render(ctx, photoActive || this.activeMinigame !== null);
 
-    // 12. Subtle transient tap feedback toast
+    // 12. Wrapped transient toast banner (5.5s, tap-to-dismiss, zero truncation)
     if (this.toastText && this.toastTimerSec > 0 && !photoActive) {
-      const tw = Math.min(196, this.assets.measurePixelText(this.toastText) + 14);
-      const th = 16;
+      const maxTextW = 186;
+      const lines: string[] = [];
+      for (const rawWord of this.toastText.split(/\s+/)) {
+        if (!rawWord) continue;
+        if (lines.length === 0) {
+          lines.push(rawWord);
+          continue;
+        }
+        const candidate = `${lines[lines.length - 1]} ${rawWord}`;
+        if (this.assets.measurePixelText(candidate) <= maxTextW) {
+          lines[lines.length - 1] = candidate;
+        } else {
+          lines.push(rawWord);
+        }
+      }
+      const lineH = 9;
+      const maxMeasured = Math.max(
+        60,
+        ...lines.map((l) => this.assets.measurePixelText(l)),
+      );
+      const tw = Math.min(204, maxMeasured + 16);
+      const th = Math.max(18, lines.length * lineH + 10);
       const tx = Math.round((VIEWPORT_W - tw) / 2);
-      const ty = VIEWPORT_H - BOTTOM_HUD_HEIGHT - 46;
-      this.assets.drawNineSlice(ctx, "panel_hud_bar", tx, ty, tw, th, 4);
-      this.assets.drawPixelText(ctx, this.toastText, tx + tw / 2, ty + th / 2 + 1, PALETTE.goldHighlight, {
-        align: "center",
-        baseline: "middle",
-        maxWidth: tw - 8,
-      });
+      const tutorialShowing = !photoActive && this.activeMinigame === null && this.tutorial.isVisible();
+      const ty = tutorialShowing
+        ? Math.round(290 - th)
+        : Math.round(VIEWPORT_H - BOTTOM_HUD_HEIGHT - 30 - th);
+      this.toastRect = { x: tx, y: ty, w: tw, h: th };
+      drawParchmentPanel(ctx, tx, ty, tw, th, "oak");
+      for (let i = 0; i < lines.length; i++) {
+        this.assets.drawPixelText(
+          ctx,
+          lines[i],
+          tx + tw / 2,
+          ty + 5 + lineH * i + lineH / 2,
+          COZY_PALETTE.espressoInk,
+          {
+            align: "center",
+            baseline: "middle",
+          },
+        );
+      }
+    } else {
+      this.toastRect = null;
     }
 
     // 13. Subtle Photo Mode snap hint (only briefly before 1-tap snap)
@@ -901,24 +990,24 @@ export class TowerView {
     const r = this.addLevelRect;
     const costStr = BigNumber.floorCost(builtFloorCount).toFormattedString();
 
-    this.assets.drawNineSlice(ctx, "btn_gold_frame", r.x, r.y, r.w, r.h, 4);
+    drawParchmentPanel(ctx, r.x, r.y, r.w, r.h, "honey");
     this.assets.drawSprite(ctx, "building", r.x + 8, r.y + 9, 12, 12);
 
-    // Crisp "+" micro badge beside building icon
-    ctx.fillStyle = PALETTE.emeraldButton;
+    // Crisp sage-green "+" micro badge beside building icon
+    ctx.fillStyle = COZY_PALETTE.inkOutline;
+    ctx.fillRect(r.x + 16, r.y + 5, 9, 9);
+    ctx.fillStyle = COZY_PALETTE.sageBtn;
     ctx.fillRect(r.x + 17, r.y + 6, 7, 7);
-    ctx.fillStyle = "#fff6e5";
+    ctx.fillStyle = COZY_PALETTE.creamText;
     ctx.fillRect(r.x + 20, r.y + 7, 1, 5);
     ctx.fillRect(r.x + 18, r.y + 9, 5, 1);
 
-    this.assets.drawPixelText(ctx, t("hud.add_level"), r.x + 30, r.y + 6, "#fff6e5", {
-      shadowColor: PALETTE.inkOutline,
+    this.assets.drawPixelText(ctx, t("hud.add_level"), r.x + 30, r.y + 6, COZY_PALETTE.walnutWood, {
       maxWidth: r.w - 36,
     });
     this.assets.drawSprite(ctx, "coin", r.x + 29, r.y + 15, 12, 12);
-    this.assets.drawPixelText(ctx, costStr, r.x + 44, r.y + 21, PALETTE.goldHighlight, {
+    this.assets.drawPixelText(ctx, costStr, r.x + 44, r.y + 21, COZY_PALETTE.espressoInk, {
       baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
     });
   }
 

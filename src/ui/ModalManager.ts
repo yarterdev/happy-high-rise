@@ -43,6 +43,10 @@ export class ModalManager {
   }
 
   public push(modal: ModalInstance): void {
+    // Prevent accidental double-push on rapid double-taps
+    if (this.stack.some((m) => m.id === modal.id)) {
+      return;
+    }
     const wrapper = this.wrapModal(modal);
     // Keep only top modal interactive/visible while preserving stack underneath
     for (const child of Array.from(this.modalRoot.children)) {
@@ -100,15 +104,47 @@ export class ModalManager {
     backdrop.dataset.modalId = modal.id;
     backdrop.setAttribute("role", "dialog");
     backdrop.setAttribute("aria-modal", "true");
+    const openedAtMs = performance.now();
+    let hasReceivedPointerDown = false;
 
+    const onCapturePointerDown = () => {
+      hasReceivedPointerDown = true;
+    };
+    const onCaptureClick = (event: MouseEvent) => {
+      // Allow keyboard activation (detail === 0), otherwise block ghost clicks
+      // from a tap that started on the canvas before this modal existed (e.g. MENU -> corner X).
+      if (event.detail > 0 && !hasReceivedPointerDown) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (event.detail > 0 && performance.now() - openedAtMs < 60 && !hasReceivedPointerDown) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+      }
+    };
     const onBackdropClick = (event: PointerEvent) => {
+      event.stopPropagation();
+      // Ignore same-gesture backdrop taps while opening
+      if (performance.now() - openedAtMs < 140) return;
       if (event.target === backdrop && modal.dismissOnBackdrop !== false) {
         this.pop();
       }
     };
+    const onStopClick = (event: MouseEvent) => {
+      event.stopPropagation();
+    };
+    backdrop.addEventListener("pointerdown", onCapturePointerDown, true);
+    backdrop.addEventListener("click", onCaptureClick, true);
     backdrop.addEventListener("pointerdown", onBackdropClick);
+    backdrop.addEventListener("click", onStopClick);
     (backdrop as HTMLElement & { __cleanup?: () => void }).__cleanup = () => {
+      backdrop.removeEventListener("pointerdown", onCapturePointerDown, true);
+      backdrop.removeEventListener("click", onCaptureClick, true);
       backdrop.removeEventListener("pointerdown", onBackdropClick);
+      backdrop.removeEventListener("click", onStopClick);
     };
 
     backdrop.appendChild(modal.element);

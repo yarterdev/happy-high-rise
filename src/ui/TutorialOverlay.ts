@@ -4,6 +4,7 @@ import type { LogicalPoint } from "../engine/CanvasStage";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { t } from "../systems/I18n";
+import { COZY_PALETTE, drawBevelButton, drawParchmentPanel } from "./CozyCanvasUI";
 
 interface Rect {
   x: number;
@@ -72,30 +73,25 @@ export class TutorialOverlay {
     const step = GameManager.getInstance().getState().tutorialStep;
     const r = this.bannerRect;
 
-    this.assets.drawNineSlice(ctx, "panel_hud_bar", r.x, r.y, r.w, r.h, 4);
-    ctx.strokeStyle = PALETTE.goldHighlight;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+    drawParchmentPanel(ctx, r.x, r.y, r.w, r.h, "oak");
 
     const key = step === 0 ? "tut.step0" : step === 1 ? "tut.step1" : "tut.step2";
     const textX = r.x + 6;
     const maxTextW = r.w - 46;
-    this.assets.drawPixelText(ctx, `${step + 1}/3 MAYOR CAT`, textX, r.y + 8, PALETTE.goldHighlight, {
+    this.assets.drawPixelText(ctx, `${step + 1}/3 MAYOR CAT`, textX, r.y + 8, COZY_PALETTE.oakWood, {
       baseline: "middle",
-      shadowColor: PALETTE.inkOutline,
     });
     const lines = this.wrapLines(t(key), maxTextW);
     lines.forEach((line, idx) => {
-      this.assets.drawPixelText(ctx, line, textX, r.y + 19 + idx * 9, "#fff6e5", {
+      this.assets.drawPixelText(ctx, line, textX, r.y + 19 + idx * 9, COZY_PALETTE.espressoInk, {
         baseline: "middle",
-        shadowColor: PALETTE.inkOutline,
         maxWidth: maxTextW,
       });
     });
 
     const sr = this.skipRect;
-    this.assets.drawNineSlice(ctx, "btn_red_x", sr.x, sr.y, sr.w, sr.h, 3);
-    this.assets.drawPixelText(ctx, t("tut.skip"), sr.x + sr.w / 2, sr.y + sr.h / 2, "#fff6e5", {
+    drawBevelButton(ctx, sr.x, sr.y, sr.w, sr.h, "terracotta");
+    this.assets.drawPixelText(ctx, t("tut.skip"), sr.x + sr.w / 2, sr.y + sr.h / 2, COZY_PALETTE.creamText, {
       align: "center",
       baseline: "middle",
       shadowColor: PALETTE.inkOutline,

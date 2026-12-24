@@ -24,6 +24,7 @@ import { detectBrowserLanguage, I18n } from "./I18n";
 import { SaveManager, SCHEMA_VERSION } from "./SaveManager";
 
 export const MAX_TOWERTALK_POSTS = 50;
+export const MAX_APARTMENT_RESIDENTS = 4;
 
 export type GameEventMap = {
   stateChanged: SaveState;
@@ -59,7 +60,7 @@ export function createStarterState(): SaveState {
       dreamJobActive: true,
       dreamJobRewarded: true,
       relationshipStatus: "roommates",
-      partnerId: "nbr_biscuit",
+      partnerId: null,
       skills: {
         food: 8,
         service: 4,
@@ -79,7 +80,7 @@ export function createStarterState(): SaveState {
       dreamJobFloorId: "floor_paw_laundromat",
       dreamJobActive: false,
       relationshipStatus: "roommates",
-      partnerId: "nbr_miso",
+      partnerId: null,
       skills: {
         food: 5,
         service: 9,
@@ -409,10 +410,10 @@ export class GameManager {
 
   public updateSettings(patch: Partial<UserSettings>): void {
     this.state.settings = { ...this.state.settings, ...patch };
-    this.syncSideEffects();
     if (patch.language) {
       I18n.setLanguage(patch.language, true);
     }
+    this.syncSideEffects();
     this.emit("settingsChanged", this.state.settings);
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
@@ -452,7 +453,8 @@ export class GameManager {
       const partner = this.getNeighbor(target.partnerId);
       if (partner && partner.partnerId === neighborId) {
         partner.partnerId = null;
-        partner.relationshipStatus = "single";
+        const remaining = home ? home.residentIds.length : 0;
+        partner.relationshipStatus = remaining > 1 ? "roommates" : "single";
       }
     }
 
@@ -769,8 +771,8 @@ export class GameManager {
 
   /**
    * Moves a non-VIP passenger into the preferred or first open built apartment
-   * (capacity 2 Neighbors per residential floor). Returns the new Neighbor or null if full.
-   * Note: Step 6 extends this with the 80/20 Roommates/Couple roll.
+   * (capacity 4 Neighbors per residential floor, supporting 0, 1, or up to 2 Couples).
+   * Returns the new Neighbor or null if full.
    */
   public moveInNewNeighbor(
     species: SpeciesId,
@@ -781,7 +783,7 @@ export class GameManager {
       (f) =>
         f.type === "residential" &&
         f.constructionRemainingSec <= 0 &&
-        f.residentIds.length < 2,
+        f.residentIds.length < MAX_APARTMENT_RESIDENTS,
     );
     if (openApts.length === 0) return null;
 
@@ -807,24 +809,39 @@ export class GameManager {
         : "floor_whisker_cafe";
 
     const randSkill = () => 3 + Math.floor(Math.random() * 7);
-    const existingResidentId = targetApt.residentIds[0] ?? null;
-    const roommate = existingResidentId ? this.getNeighbor(existingResidentId) : undefined;
+    const existingResidents = targetApt.residentIds
+      .map((id) => this.getNeighbor(id))
+      .filter((n): n is NeighborData => Boolean(n));
 
-    // 80% ROOMMATES / 20% COUPLE roll when 2nd Neighbor moves in (skip roll if already coupled!)
-    let nextStatus: NeighborData["relationshipStatus"] = "single";
+    // Count existing Couple pairs inside this 4-person apartment (max 2 Couples per apt)
+    const existingCoupleIds = new Set<string>();
+    let existingCouples = 0;
+    for (const r of existingResidents) {
+      if (existingCoupleIds.has(r.id)) continue;
+      if (r.relationshipStatus === "couple" && r.partnerId) {
+        const p = this.getNeighbor(r.partnerId);
+        if (p && p.relationshipStatus === "couple" && p.partnerId === r.id && targetApt.residentIds.includes(p.id)) {
+          existingCoupleIds.add(r.id);
+          existingCoupleIds.add(p.id);
+          existingCouples += 1;
+        }
+      }
+    }
+
+    // Only uncoupled roommates in this apartment can pair with the new arrival
+    const eligiblePartner =
+      existingCouples < 2
+        ? existingResidents.find((r) => !existingCoupleIds.has(r.id) && r.relationshipStatus !== "couple")
+        : undefined;
+
+    let nextStatus: NeighborData["relationshipStatus"] = existingResidents.length === 0 ? "single" : "roommates";
     let partnerId: string | null = null;
     let rolledCouple = false;
 
-    if (roommate) {
-      partnerId = roommate.id;
-      if (roommate.relationshipStatus === "couple") {
-        // Already coupled — never overwrite existing couple relationship
-        nextStatus = "roommates";
-        partnerId = null;
-      } else {
-        rolledCouple = Math.random() < 0.2;
-        nextStatus = rolledCouple ? "couple" : "roommates";
-      }
+    if (eligiblePartner && Math.random() < 0.2) {
+      rolledCouple = true;
+      nextStatus = "couple";
+      partnerId = eligiblePartner.id;
     }
 
     const newNeighbor: NeighborData = {
@@ -848,9 +865,17 @@ export class GameManager {
       },
     };
 
-    if (roommate && roommate.relationshipStatus !== "couple") {
-      roommate.partnerId = newNeighbor.id;
-      roommate.relationshipStatus = nextStatus;
+    if (rolledCouple && eligiblePartner) {
+      eligiblePartner.relationshipStatus = "couple";
+      eligiblePartner.partnerId = newNeighbor.id;
+    } else if (existingResidents.length > 0) {
+      // Upgrade any solo roommate to "roommates" without touching coupled pairs
+      for (const r of existingResidents) {
+        if (r.relationshipStatus === "single") {
+          r.relationshipStatus = "roommates";
+          r.partnerId = null;
+        }
+      }
     }
 
     this.state.neighbors.push(newNeighbor);
@@ -868,13 +893,13 @@ export class GameManager {
       floorIndex: targetApt.floorIndex,
     });
 
-    if (rolledCouple && roommate) {
+    if (rolledCouple && eligiblePartner) {
       this.addTowerTalkPost({
         id: `post_couple_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
         authorName: "Mayor Cat",
         authorSpecies: "mayor_cat",
         textKey: "towertalk.couple",
-        params: { a: roommate.name, b: newNeighbor.name, floor: targetApt.name },
+        params: { a: eligiblePartner.name, b: newNeighbor.name, floor: targetApt.name },
         timestampMs: Date.now(),
         read: false,
         floorIndex: targetApt.floorIndex,
@@ -1522,5 +1547,301 @@ export class GameManager {
     } else if (this.state.tutorialStep === 2 && this.getBuiltFloorCount() >= 3) {
       this.setTutorialStep(3);
     }
+  }
+
+  // --- Step 9B: Main Menu, Achievements, Missions, TowerTalk, Daily Gift & Store ---
+
+  /** Formats a local calendar date as YYYY-MM-DD (zero-padded, no UTC shift). */
+  public static getLocalDateStr(now = new Date()): string {
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  public static getDailyLoginReward(day: number): { crystals: number; coins: number } {
+    const table: ReadonlyArray<{ crystals: number; coins: number }> = [
+      { crystals: 1, coins: 150 },
+      { crystals: 1, coins: 250 },
+      { crystals: 2, coins: 350 },
+      { crystals: 2, coins: 500 },
+      { crystals: 3, coins: 700 },
+      { crystals: 3, coins: 900 },
+      { crystals: 5, coins: 1500 },
+    ];
+    const idx = Math.max(0, Math.min(6, Math.floor(day) - 1));
+    return table[idx];
+  }
+
+  public canClaimDailyLogin(now = new Date()): boolean {
+    return this.state.dailyLogin.lastClaimDateStr !== GameManager.getLocalDateStr(now);
+  }
+
+  public getDailyLoginPreviewDay(now = new Date()): number {
+    const last = this.state.dailyLogin.lastClaimDateStr;
+    const today = GameManager.getLocalDateStr(now);
+    if (last === today) {
+      return Math.max(1, Math.min(7, this.state.dailyLogin.streakDay));
+    }
+    if (!last) return 1;
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const yesterdayStr = GameManager.getLocalDateStr(yesterday);
+    if (last === yesterdayStr) {
+      return (Math.max(1, Math.min(7, this.state.dailyLogin.streakDay)) % 7) + 1;
+    }
+    return 1;
+  }
+
+  public claimDailyLogin(now = new Date()): { day: number; crystals: number; coins: number } | null {
+    if (!this.canClaimDailyLogin(now)) return null;
+    const day = this.getDailyLoginPreviewDay(now);
+    const reward = GameManager.getDailyLoginReward(day);
+    this.state.dailyLogin = {
+      lastClaimDateStr: GameManager.getLocalDateStr(now),
+      streakDay: day,
+    };
+    const nextCoins = this.getCoins().add(BigNumber.fromNumber(reward.coins));
+    const nextTotal = BigNumber.fromJSON(this.state.totalCoinsEarned).add(BigNumber.fromNumber(reward.coins));
+    this.state.coins = nextCoins.toJSON();
+    this.state.totalCoinsEarned = nextTotal.toJSON();
+    this.state.crystals += reward.crystals;
+    this.checkAchievements();
+    this.emit("coinsChanged", nextCoins);
+    this.emit("crystalsChanged", this.state.crystals);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return { day, ...reward };
+  }
+
+  public claimAchievement(achievementId: string): number {
+    this.checkAchievements();
+    const ach = this.state.achievements.find((a) => a.id === achievementId);
+    if (!ach || !ach.unlocked || ach.claimed) return 0;
+    ach.claimed = true;
+    this.state.crystals += ach.rewardCrystals;
+    this.emit("crystalsChanged", this.state.crystals);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return ach.rewardCrystals;
+  }
+
+  public claimMission(missionId: string): { coins: number; crystals: number } | null {
+    const mission = this.state.missions.find((m) => m.id === missionId);
+    if (!mission || !mission.completed || mission.claimed) return null;
+    mission.claimed = true;
+    const nextCoins = this.getCoins().add(BigNumber.fromNumber(mission.rewardCoins));
+    const nextTotal = BigNumber.fromJSON(this.state.totalCoinsEarned).add(BigNumber.fromNumber(mission.rewardCoins));
+    this.state.coins = nextCoins.toJSON();
+    this.state.totalCoinsEarned = nextTotal.toJSON();
+    this.state.crystals += mission.rewardCrystals;
+    this.checkAchievements();
+    this.emit("coinsChanged", nextCoins);
+    this.emit("crystalsChanged", this.state.crystals);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return { coins: mission.rewardCoins, crystals: mission.rewardCrystals };
+  }
+
+  public markAllTowerTalkRead(): void {
+    let changed = false;
+    for (const post of this.state.towerTalk) {
+      if (!post.read) {
+        post.read = true;
+        changed = true;
+      }
+    }
+    if (this.state.unreadTowerTalkCount !== 0) {
+      this.state.unreadTowerTalkCount = 0;
+      changed = true;
+    }
+    if (changed) {
+      this.emit("stateChanged", this.state);
+      this.saveManager.saveNow();
+    }
+  }
+
+  public getElevatorUpgradeCost(): number {
+    if (this.state.elevatorSpeedLevel >= 10) return 0;
+    return 4 + (Math.max(1, this.state.elevatorSpeedLevel) - 1) * 3;
+  }
+
+  public upgradeElevatorSpeed(): { ok: boolean; cost: number; level: number } {
+    const level = Math.max(1, this.state.elevatorSpeedLevel);
+    if (level >= 10) return { ok: false, cost: 0, level };
+    const cost = this.getElevatorUpgradeCost();
+    if (!this.spendCrystals(cost)) {
+      return { ok: false, cost, level };
+    }
+    this.state.elevatorSpeedLevel = level + 1;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return { ok: true, cost, level: this.state.elevatorSpeedLevel };
+  }
+
+  public getExchangeCoinOffer(crystalCost = 2): BigNumber {
+    const base = BigNumber.floorCost(this.getBuiltFloorCount()).toNumber();
+    const scaled = Math.max(400, Math.round(base * 0.35 * (crystalCost / 2)));
+    return BigNumber.fromNumber(scaled);
+  }
+
+  public exchangeCrystalsForCoins(crystalCost = 2): BigNumber | null {
+    const offer = this.getExchangeCoinOffer(crystalCost);
+    if (!this.spendCrystals(crystalCost)) return null;
+    this.addCoins(offer);
+    return offer;
+  }
+
+  public hasOpenApartmentSlot(): boolean {
+    return this.state.floors.some(
+      (f) => f.type === "residential" && f.constructionRemainingSec <= 0 && f.residentIds.length < MAX_APARTMENT_RESIDENTS,
+    );
+  }
+
+  public getOpenApartmentFloors(): FloorData[] {
+    return this.state.floors.filter(
+      (f) => f.type === "residential" && f.constructionRemainingSec <= 0 && f.residentIds.length < MAX_APARTMENT_RESIDENTS,
+    );
+  }
+
+  public canRelocateFloor(floorIndex: number): boolean {
+    const floor = this.getFloor(floorIndex);
+    return Boolean(
+      floor &&
+        floor.floorIndex >= 1 &&
+        floor.type !== "cargo_bay" &&
+        floor.type !== "lobby" &&
+        floor.constructionRemainingSec <= 0,
+    );
+  }
+
+  /**
+   * Atomically swaps two built Residential/Commercial floors (F1+), updating
+   * all Neighbor home/work references and TowerTalk post links.
+   */
+  public relocateFloor(
+    sourceIndex: number,
+    targetIndex: number,
+  ): { ok: boolean; mode: "swapped"; floorName: string; targetName: string } {
+    if (sourceIndex === targetIndex || !this.canRelocateFloor(sourceIndex)) {
+      return { ok: false, mode: "swapped", floorName: "", targetName: "" };
+    }
+    const source = this.getFloor(sourceIndex);
+    const target = this.getFloor(targetIndex);
+    if (!source || !target || target.floorIndex < 1 || target.type === "cargo_bay" || target.type === "lobby") {
+      return { ok: false, mode: "swapped", floorName: "", targetName: "" };
+    }
+
+    source.floorIndex = targetIndex;
+    target.floorIndex = sourceIndex;
+
+    for (const n of this.state.neighbors) {
+      if (n.homeFloorIndex === sourceIndex) {
+        n.homeFloorIndex = targetIndex;
+      } else if (n.homeFloorIndex === targetIndex) {
+        n.homeFloorIndex = sourceIndex;
+      }
+      if (n.workFloorIndex === sourceIndex) {
+        n.workFloorIndex = targetIndex;
+      } else if (n.workFloorIndex === targetIndex) {
+        n.workFloorIndex = sourceIndex;
+      }
+    }
+
+    for (const post of this.state.towerTalk) {
+      if (post.floorIndex === sourceIndex) {
+        post.floorIndex = targetIndex;
+      } else if (post.floorIndex === targetIndex) {
+        post.floorIndex = sourceIndex;
+      }
+    }
+
+    this.state.floors.sort((a, b) => a.floorIndex - b.floorIndex);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return { ok: true, mode: "swapped", floorName: source.name, targetName: target.name };
+  }
+
+  public buyStoreNeighbor(costCrystals = 3): NeighborData | null {
+    if (!this.hasOpenApartmentSlot()) return null;
+    if (!this.spendCrystals(costCrystals)) return null;
+    const species = ALL_SPECIES[Math.floor(Math.random() * ALL_SPECIES.length)];
+    const hatPool = this.state.unlockedHats.length > 0 ? this.state.unlockedHats : (["none"] as HatId[]);
+    const hatId = hatPool[Math.floor(Math.random() * hatPool.length)];
+    return this.moveInNewNeighbor(species, hatId);
+  }
+
+  public getOldestConstructingFloor(): FloorData | undefined {
+    return this.state.floors
+      .filter((f) => f.constructionRemainingSec > 0)
+      .sort((a, b) => a.floorIndex - b.floorIndex)[0];
+  }
+
+  public buyStoreLevelFinish(costCrystals = 5): FloorData | null {
+    const target = this.getOldestConstructingFloor();
+    if (!target) return null;
+    if (!this.spendCrystals(costCrystals)) return null;
+    target.constructionRemainingSec = 0;
+    this.addTowerTalkPost({
+      id: `post_store_build_${target.floorIndex}_${Date.now()}`,
+      authorName: "Mayor Cat",
+      authorSpecies: "mayor_cat",
+      textKey: "towertalk.floor_built",
+      params: { floor: target.name },
+      timestampMs: Date.now(),
+      read: false,
+      floorIndex: target.floorIndex,
+    });
+    this.checkAchievements();
+    this.emit("floorCompleted", target);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return target;
+  }
+
+  /**
+   * Temporary Step 9B helper for Settings "Test Offline +2h" (moves to DevCheatModal in Step 10.5).
+   * Advances construction/restock timers and awards clamped passive Coin earnings.
+   */
+  public simulateOfflinePreview(seconds = 7200): {
+    coinsEarned: BigNumber;
+    finishedFloors: string[];
+    elapsedSec: number;
+  } {
+    const elapsedSec = Math.max(0, Math.floor(seconds));
+    const finishedFloors: string[] = [];
+
+    for (const floor of this.state.floors) {
+      if (floor.constructionRemainingSec > 0) {
+        floor.constructionRemainingSec = Math.max(0, floor.constructionRemainingSec - elapsedSec);
+        if (floor.constructionRemainingSec === 0) {
+          finishedFloors.push(floor.name);
+          this.addTowerTalkPost({
+            id: `post_offline_built_${floor.floorIndex}_${Date.now()}`,
+            authorName: "Mayor Cat",
+            authorSpecies: "mayor_cat",
+            textKey: "towertalk.floor_built",
+            params: { floor: floor.name },
+            timestampMs: Date.now(),
+            read: false,
+            floorIndex: floor.floorIndex,
+          });
+          this.emit("floorCompleted", floor);
+        }
+      }
+    }
+
+    this.tickRestockTimers(elapsedSec);
+
+    const cappedSec = Math.min(elapsedSec, 8 * 3600);
+    const rate = this.getPassiveRatePerSec();
+    const earned = BigNumber.fromNumber(Math.max(0, Math.round(rate.toNumber() * cappedSec)));
+    if (earned.toNumber() > 0) {
+      this.addCoins(earned);
+    } else {
+      this.checkAchievements();
+      this.emit("stateChanged", this.state);
+      this.saveManager.saveNow();
+    }
+    return { coinsEarned: earned, finishedFloors, elapsedSec };
   }
 }

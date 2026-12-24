@@ -271,10 +271,15 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
 
       meta.append(nameLine, jobLine, skillsLine);
       topRow.appendChild(meta);
+      card.appendChild(topRow);
 
+      // Dedicated wrapped Move Out row so "Say goodbye to {name}?" never overlaps skills/name
+      const actionRow = document.createElement("div");
+      actionRow.className = "hhr-nbr-actions";
+
+      const isConfirm = confirmEvictId === neighbor.id;
       const evictBtn = document.createElement("button");
       evictBtn.type = "button";
-      const isConfirm = confirmEvictId === neighbor.id;
       evictBtn.className = `hhr-mini-btn hhr-evict-btn${isConfirm ? " is-danger" : ""}`;
       evictBtn.textContent = isConfirm
         ? t("res.confirm_evict", { name: neighbor.name })
@@ -292,9 +297,22 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
           AudioManager.getInstance().haptic(12);
         }
       });
+      actionRow.appendChild(evictBtn);
 
-      topRow.appendChild(evictBtn);
-      card.appendChild(topRow);
+      if (isConfirm) {
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "hhr-mini-btn";
+        cancelBtn.textContent = t("res.cancel");
+        cancelBtn.addEventListener("click", () => {
+          AudioManager.getInstance().playTap();
+          confirmEvictId = null;
+          render();
+        });
+        actionRow.appendChild(cancelBtn);
+      }
+
+      card.appendChild(actionRow);
 
       // Compact 5-Hat (+ None) wardrobe picker
       const wardLabel = document.createElement("div");

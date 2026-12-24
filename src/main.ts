@@ -76,42 +76,43 @@ function drawLoadingScreen(progress: number, loaded: number, total: number): voi
   const ctx = stage.ctx;
   stage.disableSmoothing();
 
-  ctx.fillStyle = PALETTE.hudNavy;
+  ctx.fillStyle = "#2b1b12";
   ctx.fillRect(0, 0, VIEWPORT_W, VIEWPORT_H);
 
-  // Subtle vertical framing accent
-  ctx.fillStyle = "#1f2a44";
+  // Cozy oak/parchment loading card
+  ctx.fillStyle = PALETTE.inkOutline;
+  ctx.fillRect(14, 138, VIEWPORT_W - 28, 108);
+  ctx.fillStyle = "#7a4b2a";
   ctx.fillRect(16, 140, VIEWPORT_W - 32, 104);
-  ctx.strokeStyle = PALETTE.cyanBevel;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(16.5, 140.5, VIEWPORT_W - 33, 103);
+  ctx.fillStyle = "#f5ebd6";
+  ctx.fillRect(20, 144, VIEWPORT_W - 40, 96);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = '8px "HappyPixel", monospace';
-  ctx.fillStyle = PALETTE.goldHighlight;
+  ctx.fillStyle = "#4a2e1b";
   ctx.fillText(GAME_TITLE.toUpperCase(), VIEWPORT_W / 2, 168);
 
-  // Golden progress bar
+  // Honey-gold progress bar
   const barX = 36;
   const barY = 192;
   const barW = VIEWPORT_W - 72;
   const barH = 14;
   ctx.fillStyle = PALETTE.inkOutline;
   ctx.fillRect(barX, barY, barW, barH);
-  ctx.fillStyle = "#2d3550";
+  ctx.fillStyle = "#e2d1ae";
   ctx.fillRect(barX + 1, barY + 1, barW - 2, barH - 2);
 
   const clamped = Math.max(0, Math.min(1, progress));
   const fillW = Math.round((barW - 4) * clamped);
   if (fillW > 0) {
-    ctx.fillStyle = PALETTE.goldHighlight;
+    ctx.fillStyle = "#e5a93b";
     ctx.fillRect(barX + 2, barY + 2, fillW, barH - 4);
-    ctx.fillStyle = "#ffe88f";
+    ctx.fillStyle = "#fbd983";
     ctx.fillRect(barX + 2, barY + 2, fillW, 3);
   }
 
-  ctx.fillStyle = "#9ed4ff";
+  ctx.fillStyle = "#6e4f3a";
   ctx.fillText(`${loaded} / ${total}`, VIEWPORT_W / 2, 222);
 }
 

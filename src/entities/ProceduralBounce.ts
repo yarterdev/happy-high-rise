@@ -41,13 +41,22 @@ export class ProceduralBounce {
       return { scaleX, scaleY, hopOffsetY };
     }
 
-    // Gentle calm idle breathing
-    const breath = Math.sin(this.phase);
-    const amp = reducedMotion ? 0.008 : 0.02;
+    // Gentle cozy idle breathing that survives integer pixel rounding (visible 1px rise/stretch)
+    const wave = (Math.sin(this.phase) + 1) * 0.5; // 0..1
+    if (reducedMotion) {
+      return {
+        scaleX: 1,
+        scaleY: 1 + (wave > 0.5 ? 0.03 : 0),
+        hopOffsetY: 0,
+      };
+    }
+    const scaleY = 1 + wave * 0.06; // 22px -> 22..23px gently
+    const scaleX = 1 - wave * 0.025; // subtle volume conservation
+    const hopOffsetY = wave > 0.65 ? -1 : 0; // soft 1px breathing lift
     return {
-      scaleX: 1 - breath * amp,
-      scaleY: 1 + breath * amp,
-      hopOffsetY: 0,
+      scaleX,
+      scaleY,
+      hopOffsetY,
     };
   }
 }

@@ -38,6 +38,7 @@ export class InputManager {
   private minigameInterceptor: PointerInterceptor | null = null;
   private elevatorInterceptor: PointerInterceptor | null = null;
   private activeInterceptor: PointerInterceptor | null = null;
+  private hudRectChecker: ((pt: LogicalPoint) => boolean) | null = null;
 
   private activePointerId: number | null = null;
   private startPoint: LogicalPoint = { x: 0, y: 0 };
@@ -45,10 +46,13 @@ export class InputManager {
   private lastTimeMs = 0;
   private isDragging = false;
   private intercepted = false;
+  private startedOnHud = false;
+  private pendingHudTouchEnd = false;
 
   private readonly onPointerDownBound: (e: PointerEvent) => void;
   private readonly onPointerMoveBound: (e: PointerEvent) => void;
   private readonly onPointerUpBound: (e: PointerEvent) => void;
+  private readonly onTouchEndBound: (e: TouchEvent) => void;
   private readonly onWheelBound: (e: WheelEvent) => void;
 
   constructor(stage: CanvasStage, camera: Camera) {
@@ -58,6 +62,13 @@ export class InputManager {
     this.onPointerDownBound = (e) => this.handlePointerDown(e);
     this.onPointerMoveBound = (e) => this.handlePointerMove(e);
     this.onPointerUpBound = (e) => this.handlePointerUp(e);
+    this.onTouchEndBound = (e) => {
+      if (this.startedOnHud || this.pendingHudTouchEnd) {
+        this.pendingHudTouchEnd = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     this.onWheelBound = (e) => this.handleWheel(e);
 
     const canvas = this.stage.canvas;
@@ -65,7 +76,16 @@ export class InputManager {
     canvas.addEventListener("pointermove", this.onPointerMoveBound);
     canvas.addEventListener("pointerup", this.onPointerUpBound);
     canvas.addEventListener("pointercancel", this.onPointerUpBound);
+    canvas.addEventListener("touchend", this.onTouchEndBound, { passive: false });
     canvas.addEventListener("wheel", this.onWheelBound, { passive: false });
+  }
+
+  /**
+   * Registers a predicate for fixed HUD zones (top/bottom bar, MENU button)
+   * so canvas drag/scroll and elevator controls never hijack HUD taps.
+   */
+  public setHudRectChecker(checker: ((pt: LogicalPoint) => boolean) | null): void {
+    this.hudRectChecker = checker;
   }
 
   /**
@@ -115,6 +135,18 @@ export class InputManager {
     this.isDragging = false;
     this.intercepted = false;
     this.activeInterceptor = null;
+    this.startedOnHud = !hasMinigame && Boolean(this.hudRectChecker?.(pt));
+
+    if (this.startedOnHud) {
+      if (e.pointerType === "touch") {
+        this.pendingHudTouchEnd = true;
+      }
+      // Never call setPointerCapture on HUD taps; stop bubbling/ghost-clicks cleanly
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    this.pendingHudTouchEnd = false;
 
     try {
       this.stage.canvas.setPointerCapture(e.pointerId);
@@ -142,6 +174,13 @@ export class InputManager {
       const pt = this.stage.screenToLogical(e.clientX, e.clientY);
       this.releasePointer(e.pointerId);
       active?.onUp?.(pt, e.pointerId);
+      return;
+    }
+
+    // Never turn a slight thumb drift on the fixed HUD / MENU bar into a tower drag
+    if (this.startedOnHud) {
+      e.preventDefault();
+      e.stopPropagation();
       return;
     }
 
@@ -180,10 +219,20 @@ export class InputManager {
     const pt = this.stage.screenToLogical(e.clientX, e.clientY);
     const wasDragging = this.isDragging;
     const wasIntercepted = this.intercepted;
+    const wasHud = this.startedOnHud;
     const active = this.activeInterceptor;
     const dist = Math.hypot(pt.x - this.startPoint.x, pt.y - this.startPoint.y);
 
     this.releasePointer(e.pointerId);
+
+    if (wasHud) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!this.camera.isPaused() && e.type !== "pointercancel" && dist < 16) {
+        this.dispatchTap(this.startPoint);
+      }
+      return;
+    }
 
     if (wasIntercepted) {
       active?.onUp?.(pt, e.pointerId);
@@ -219,6 +268,7 @@ export class InputManager {
     this.activePointerId = null;
     this.isDragging = false;
     this.intercepted = false;
+    this.startedOnHud = false;
   }
 
   private dispatchTap(pt: LogicalPoint): void {
@@ -239,6 +289,7 @@ export class InputManager {
     canvas.removeEventListener("pointermove", this.onPointerMoveBound);
     canvas.removeEventListener("pointerup", this.onPointerUpBound);
     canvas.removeEventListener("pointercancel", this.onPointerUpBound);
+    canvas.removeEventListener("touchend", this.onTouchEndBound);
     canvas.removeEventListener("wheel", this.onWheelBound);
     this.handlers.clear();
   }

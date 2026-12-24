@@ -9,12 +9,12 @@ import {
 } from "../config/ThemeConstants";
 import type { AssetLoader } from "../engine/AssetLoader";
 import type { FloorData } from "../models/GameTypes";
-import { GameManager } from "../systems/GameManager";
+import { GameManager, MAX_APARTMENT_RESIDENTS } from "../systems/GameManager";
 
 /**
  * Dedicated Residential floor renderer:
- * - Sage header bar with renameable name + 2 Neighbor silhouette icons
- *   (plus a tiny pink heart badge when residents are a Couple)
+ * - Sage header bar with renameable name + 4 Neighbor silhouette icons
+ *   (plus tiny pink heart badges for up to 2 Couples living in the same apartment)
  * - Soft daylight sky behind transparent apartment window cutouts
  * - 3-slot decor anchor rendering drawn strictly behind walking Neighbors:
  *   wall (92,24), floor (128,52), accent (56,48)
@@ -26,19 +26,29 @@ export class ResidentialFloor {
     this.assets = assets;
   }
 
-  public static isCoupleFloor(floor: FloorData): boolean {
-    if (floor.type !== "residential" || floor.residentIds.length < 2) return false;
+  /** Counts distinct mutual Couple pairs (0, 1, or 2) living in a 4-person apartment. */
+  public static getCoupleCount(floor: FloorData): number {
+    if (floor.type !== "residential" || floor.residentIds.length < 2) return 0;
     const gm = GameManager.getInstance();
-    const a = gm.getNeighbor(floor.residentIds[0]);
-    const b = gm.getNeighbor(floor.residentIds[1]);
-    return Boolean(
-      a &&
-        b &&
-        a.relationshipStatus === "couple" &&
-        b.relationshipStatus === "couple" &&
-        a.partnerId === b.id &&
-        b.partnerId === a.id,
-    );
+    const seen = new Set<string>();
+    let couples = 0;
+    for (const id of floor.residentIds) {
+      if (seen.has(id)) continue;
+      const a = gm.getNeighbor(id);
+      if (!a || a.relationshipStatus !== "couple" || !a.partnerId) continue;
+      if (!floor.residentIds.includes(a.partnerId)) continue;
+      const b = gm.getNeighbor(a.partnerId);
+      if (b && b.relationshipStatus === "couple" && b.partnerId === a.id) {
+        seen.add(a.id);
+        seen.add(b.id);
+        couples += 1;
+      }
+    }
+    return Math.min(2, couples);
+  }
+
+  public static isCoupleFloor(floor: FloorData): boolean {
+    return ResidentialFloor.getCoupleCount(floor) > 0;
   }
 
   public renderInterior(
@@ -137,26 +147,26 @@ export class ResidentialFloor {
     ctx.fillStyle = PALETTE.inkOutline;
     ctx.fillRect(fx, sy + HEADER_HEIGHT - 1, FLOOR_WIDTH, 1);
 
-    // 2 Neighbor occupancy silhouette icons on left (matching 5889.png)
-    for (let i = 0; i < 2; i++) {
+    // 4 Neighbor occupancy silhouette icons on left (supports up to 4 roommates / 2 Couples)
+    for (let i = 0; i < MAX_APARTMENT_RESIDENTS; i++) {
       const occupied = i < floor.residentIds.length;
       this.assets.drawSprite(
         ctx,
         occupied ? "silhouette_filled" : "silhouette_empty",
-        fx + 3 + i * 9,
-        sy + 1,
-        8,
-        8,
+        fx + 3 + i * 8,
+        sy + 2,
+        7,
+        7,
       );
     }
 
-    const isCouple = ResidentialFloor.isCoupleFloor(floor);
-    if (isCouple) {
-      this.assets.drawSprite(ctx, "heart_pink", fx + FLOOR_WIDTH - 12, sy + 1, 9, 9);
+    const coupleCount = ResidentialFloor.getCoupleCount(floor);
+    for (let h = 0; h < coupleCount; h++) {
+      this.assets.drawSprite(ctx, "heart_pink", fx + FLOOR_WIDTH - 11 - h * 9, sy + 2, 8, 8);
     }
 
-    const leftPad = 24;
-    const rightPad = isCouple ? 15 : 4;
+    const leftPad = 36;
+    const rightPad = coupleCount > 0 ? 5 + coupleCount * 9 : 4;
     const titleWidth = FLOOR_WIDTH - leftPad - rightPad;
     const titleCenterX = fx + leftPad + titleWidth / 2;
 
