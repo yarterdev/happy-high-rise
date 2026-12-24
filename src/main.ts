@@ -8,6 +8,7 @@ import { InputManager } from "./engine/InputManager";
 import { AudioManager } from "./systems/AudioManager";
 import { GameManager } from "./systems/GameManager";
 import { ModalManager } from "./ui/ModalManager";
+import { openOfflineModal } from "./ui/OfflineModal";
 
 const appEl = document.querySelector<HTMLElement>("#app");
 if (!appEl) {
@@ -58,9 +59,21 @@ declare global {
       gameManager: GameManager;
       towerView: TowerView;
       elevatorSystem: ReturnType<TowerView["getElevatorSystem"]>;
+      triggerOfflineModal: (seconds?: number) => void;
     };
   }
 }
+
+const OFFLINE_MIN_SEC = 60;
+const showOfflineIfEligible = (elapsedSec: number) => {
+  if (elapsedSec < OFFLINE_MIN_SEC) return;
+  if (modalManager.isOpen() || towerView.isMinigameActive()) return;
+  const result = gm.processOfflineElapsed(elapsedSec);
+  if (result.coinsEarned.toNumber() > 0 || result.finishedFloors.length > 0) {
+    openOfflineModal({ modalManager, result });
+  }
+};
+
 window.__HHR__ = {
   stage,
   assets,
@@ -70,7 +83,22 @@ window.__HHR__ = {
   gameManager: gm,
   towerView,
   elevatorSystem: towerView.getElevatorSystem(),
+  triggerOfflineModal: (seconds = 7200) => {
+    const result = gm.processOfflineElapsed(seconds);
+    openOfflineModal({ modalManager, result });
+  },
 };
+
+let hiddenAtMs: number | null = null;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    hiddenAtMs = Date.now();
+  } else if (hiddenAtMs !== null) {
+    const elapsedSec = Math.max(0, Math.floor((Date.now() - hiddenAtMs) / 1000));
+    hiddenAtMs = null;
+    showOfflineIfEligible(elapsedSec);
+  }
+});
 
 function drawLoadingScreen(progress: number, loaded: number, total: number): void {
   const ctx = stage.ctx;
@@ -194,6 +222,9 @@ async function bootstrap(): Promise<void> {
   camera.clamp();
   stage.syncScale();
   towerView.render(stage.ctx);
+  // Check elapsed offline time using the timestamp loaded from disk before auto-save runs
+  const bootElapsedSec = Math.max(0, Math.floor((Date.now() - gm.getInitialSavedAtMs()) / 1000));
+  showOfflineIfEligible(bootElapsedSec);
   requestAnimationFrame(frame);
 }
 

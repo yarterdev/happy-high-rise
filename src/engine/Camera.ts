@@ -15,6 +15,11 @@ export class Camera {
   private paused = false;
   private scrollLocked = false;
   private isDragging = false;
+  private shakeTimerSec = 0;
+  private shakeDurationSec = 0;
+  private shakeIntensityPx = 0;
+  private shakeOffsetX = 0;
+  private shakeOffsetY = 0;
   private isModalOpenFn: () => boolean;
   private getReducedMotionFn: () => boolean;
 
@@ -31,11 +36,29 @@ export class Camera {
     this.y = maxY;
   }
 
+  /** Triggers a subtle pixel-snapped camera shake (default 2px); silently skipped if reducedMotion is enabled. */
+  public shake(intensityPx = 2, durationSec = 0.16): void {
+    if (this.getReducedMotionFn()) return;
+    this.shakeIntensityPx = Math.max(0, Math.min(3, Math.round(intensityPx)));
+    this.shakeDurationSec = Math.max(0.05, durationSec);
+    this.shakeTimerSec = this.shakeDurationSec;
+  }
+
+  public getShakeOffset(): { x: number; y: number } {
+    if (this.getReducedMotionFn() || this.shakeTimerSec <= 0) {
+      return { x: 0, y: 0 };
+    }
+    return { x: this.shakeOffsetX, y: this.shakeOffsetY };
+  }
+
   public setPaused(paused: boolean): void {
     this.paused = paused;
     if (paused) {
       this.velocityY = 0;
       this.isDragging = false;
+      this.shakeTimerSec = 0;
+      this.shakeOffsetX = 0;
+      this.shakeOffsetY = 0;
     }
   }
 
@@ -187,11 +210,26 @@ export class Camera {
   public update(dtSec: number): void {
     if (this.isPaused() || this.scrollLocked) {
       this.velocityY = 0;
+      this.shakeTimerSec = 0;
+      this.shakeOffsetX = 0;
+      this.shakeOffsetY = 0;
       return;
     }
 
     const { minY, maxY } = this.getBounds();
     const clampedDt = Math.min(0.05, Math.max(0, dtSec));
+
+    if (this.shakeTimerSec > 0 && !this.getReducedMotionFn()) {
+      this.shakeTimerSec = Math.max(0, this.shakeTimerSec - clampedDt);
+      const decay = this.shakeDurationSec > 0 ? this.shakeTimerSec / this.shakeDurationSec : 0;
+      const amp = this.shakeIntensityPx * decay;
+      this.shakeOffsetX = Math.round((Math.random() * 2 - 1) * amp);
+      this.shakeOffsetY = Math.round((Math.random() * 2 - 1) * amp);
+    } else {
+      this.shakeTimerSec = 0;
+      this.shakeOffsetX = 0;
+      this.shakeOffsetY = 0;
+    }
 
     if (this.targetY !== null) {
       const target = Math.max(minY, Math.min(maxY, this.targetY));

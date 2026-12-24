@@ -273,6 +273,7 @@ export class GameManager {
   private static instance: GameManager | null = null;
 
   private state: SaveState;
+  private readonly initialSavedAtMs: number;
   public readonly saveManager: SaveManager;
   private readonly listeners = new Map<EventKey, Set<EventListener<never>>>();
 
@@ -288,7 +289,13 @@ export class GameManager {
       },
     );
     this.state = this.saveManager.load();
+    this.initialSavedAtMs = this.state.savedAtMs;
     this.syncSideEffects();
+  }
+
+  /** Timestamp saved on disk when the app booted, before auto-save updates savedAtMs. */
+  public getInitialSavedAtMs(): number {
+    return this.initialSavedAtMs;
   }
 
   public static getInstance(): GameManager {
@@ -1799,15 +1806,15 @@ export class GameManager {
   }
 
   /**
-   * Temporary Step 9B helper for Settings "Test Offline +2h" (moves to DevCheatModal in Step 10.5).
-   * Advances construction/restock timers and awards clamped passive Coin earnings.
+   * Step 10 offline simulation:
+   * - Clamps elapsedSec >= 0 (protects against clock skew)
+   * - Advances construction & restock timers by full elapsedSec
+   * - Clamps passive Coin time window to 8h (28,800s):
+   *   - Auto-managed (`hasManager`) or Level-10 shops earn the full clamped window
+   *   - Non-auto-managed shops cap at remaining stock value and deplete stock
    */
-  public simulateOfflinePreview(seconds = 7200): {
-    coinsEarned: BigNumber;
-    finishedFloors: string[];
-    elapsedSec: number;
-  } {
-    const elapsedSec = Math.max(0, Math.floor(seconds));
+  public processOfflineElapsed(rawElapsedSec: number): OfflineProgressResult {
+    const elapsedSec = Number.isFinite(rawElapsedSec) ? Math.max(0, Math.floor(rawElapsedSec)) : 0;
     const finishedFloors: string[] = [];
 
     for (const floor of this.state.floors) {
@@ -1830,11 +1837,64 @@ export class GameManager {
       }
     }
 
+    const maxCoinSec = 8 * 3600;
+    const cappedSec = Math.min(elapsedSec, maxCoinSec);
+    const capped = elapsedSec > maxCoinSec;
+
+    let earnedRaw = 0;
+    let depletedTiers = 0;
+
+    if (cappedSec > 0) {
+      for (const floor of this.state.floors) {
+        if (
+          floor.type === "cargo_bay" ||
+          floor.type === "lobby" ||
+          floor.type === "residential" ||
+          floor.constructionRemainingSec > 0
+        ) {
+          continue;
+        }
+        const cat = floor.type as CommercialCategory;
+        const autoManaged = Boolean(floor.hasManager || floor.level >= 10);
+        const levelFactor = 1 + (floor.level - 1) * 0.2;
+        const coupleFactor = floor.coupleBonusActive ? 1.25 : 1.0;
+
+        for (const tier of floor.stockTiers) {
+          if (tier.currentQuantity <= 0) continue;
+          const slotIdx = tier.tier - 1;
+          const workerId = floor.workerIds[slotIdx];
+          const worker = workerId ? this.getNeighbor(workerId) : undefined;
+          if (!worker && !floor.hasManager) continue;
+
+          const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
+          const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
+          const baseUnitsPerSec = 0.25 * levelFactor;
+          const expectedUnits = baseUnitsPerSec * cappedSec;
+          const unitPrice = tier.unitValue * tier.qualityMultiplier * skillFactor * dreamFactor * levelFactor * coupleFactor;
+
+          if (autoManaged) {
+            earnedRaw += expectedUnits * unitPrice;
+          } else {
+            const soldUnits = Math.min(tier.currentQuantity, Math.floor(expectedUnits));
+            if (soldUnits > 0) {
+              earnedRaw += soldUnits * unitPrice;
+              tier.currentQuantity = Math.max(0, tier.currentQuantity - soldUnits);
+              if (tier.currentQuantity === 0) {
+                depletedTiers++;
+              }
+            } else if (expectedUnits > 0) {
+              // Short offline window (< 4s): still award proportional fraction without wiping stock
+              earnedRaw += Math.min(tier.currentQuantity, expectedUnits) * unitPrice;
+            }
+          }
+        }
+      }
+    }
+
+    // Advance active restock timers after calculating sales so newly-completed restocks stay stocked
     this.tickRestockTimers(elapsedSec);
 
-    const cappedSec = Math.min(elapsedSec, 8 * 3600);
-    const rate = this.getPassiveRatePerSec();
-    const earned = BigNumber.fromNumber(Math.max(0, Math.round(rate.toNumber() * cappedSec)));
+    const earned = BigNumber.fromNumber(Math.max(0, Math.round(earnedRaw)));
     if (earned.toNumber() > 0) {
       this.addCoins(earned);
     } else {
@@ -1842,6 +1902,32 @@ export class GameManager {
       this.emit("stateChanged", this.state);
       this.saveManager.saveNow();
     }
-    return { coinsEarned: earned, finishedFloors, elapsedSec };
+
+    return {
+      coinsEarned: earned,
+      finishedFloors,
+      elapsedSec,
+      cappedSec,
+      capped,
+      depletedTiers,
+      stockDepleted: depletedTiers > 0,
+    };
   }
+
+  /**
+   * Temporary helper for Settings "Test Offline +2h" (moves to DevCheatModal in Step 10.5).
+   */
+  public simulateOfflinePreview(seconds = 7200): OfflineProgressResult {
+    return this.processOfflineElapsed(seconds);
+  }
+}
+
+export interface OfflineProgressResult {
+  coinsEarned: BigNumber;
+  finishedFloors: string[];
+  elapsedSec: number;
+  cappedSec: number;
+  capped: boolean;
+  depletedTiers: number;
+  stockDepleted: boolean;
 }

@@ -111,8 +111,14 @@ export const fr: Record<LocaleKey, string> = {
   "daily.title": "Cadeau du jour",
   "daily.day": "Jour {day}",
   "daily.claim": "RECEVOIR",
-  "offline.title": "Où étiez-vous ?",
-  "offline.body": "Pendant votre absence, Happy High-Rise a gagné... {amount} Pièces",
+  "offline.title": "Bon retour !",
+  "offline.lead": "Maire Chat a gardé la tour bien douillette ! Vous avez gagné :",
+  "offline.body": "Maire Chat a gardé la tour bien douillette ! Vous avez gagné {amount} Pièces",
+  "offline.coins_unit": "Pièces",
+  "offline.floors_done": "{count} étage(s) prêt(s) à visiter !",
+  "offline.stock_note": "Quelques rayons sont bas — réapprovisionnez à votre rythme.",
+  "offline.away_capped": "Absent {time} (plafond 8h de Pièces)",
+  "offline.away_time": "Absent {time}",
   "offline.continue": "CONTINUER",
 
   // Événements de recherche

@@ -7,6 +7,7 @@ import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t, type SupportedLanguage } from "../systems/I18n";
 import type { ModalManager } from "./ModalManager";
+import { openOfflineModal } from "./OfflineModal";
 import { openStoreSubMenu } from "./StoreSubMenu";
 
 export type MenuViewId =
@@ -1132,12 +1133,20 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
       const res = gm.simulateOfflinePreview(7200);
       renderTopBar();
       renderBottomBar();
-      showStatus(
-        t("menu.offline_preview_toast", {
-          coins: res.coinsEarned.toFormattedString(),
-          floors: res.finishedFloors.length,
-        }),
-      );
+      openOfflineModal({
+        modalManager,
+        result: res,
+        onContinue: () => {
+          renderTopBar();
+          renderBottomBar();
+          showStatus(
+            t("menu.offline_preview_toast", {
+              coins: res.coinsEarned.toFormattedString(),
+              floors: res.finishedFloors.length,
+            }),
+          );
+        },
+      });
     });
 
     actionsRow.append(saveBtn, exportBtn, offlineBtn);

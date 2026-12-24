@@ -269,6 +269,9 @@ export class TowerView {
         this.syncNpcEntities();
         GameManager.getInstance().evaluateTutorialProgress();
       }),
+      GameManager.getInstance().on("floorCompleted", () => {
+        this.camera.shake(2, 0.16);
+      }),
     );
 
     // Z-order layer: HUD, Photo Mode 1-tap snap, toast tap-to-dismiss, Action Tray & Tutorial SKIP
@@ -527,6 +530,9 @@ export class TowerView {
       durationSec: 1.5,
       worldSpace: true,
     });
+    if (result.qualityMultiplier >= 1.5) {
+      this.camera.shake(2, 0.14);
+    }
     this.showToast(result.bannerText);
     this.onMinigameActiveChange?.(false);
   }
@@ -791,6 +797,12 @@ export class TowerView {
 
     ctx.imageSmoothingEnabled = false;
 
+    const shake = this.camera.getShakeOffset();
+    ctx.save();
+    if (shake.x !== 0 || shake.y !== 0) {
+      ctx.translate(shake.x, shake.y);
+    }
+
     // 1. Cozy sky / ground backdrop behind the tower
     const groundScreenY = this.camera.worldToScreenY(68);
     // Warm cozy daytime sky gradient above ground
@@ -925,6 +937,9 @@ export class TowerView {
         reducedMotion,
       );
     }
+
+    // End world shake transform so HUD bars remain steady
+    ctx.restore();
 
     // 10. 1:1 Canvas HUD (Top bar, Mayor Cat portrait, 5-button Action Tray at y=334, Bottom bar)
     this.hud.render(ctx, this.elevatorSystem);

@@ -109,8 +109,14 @@ export const en = {
   "daily.title": "Daily Login Gift",
   "daily.day": "Day {day}",
   "daily.claim": "CLAIM",
-  "offline.title": "Where've You Been?!",
-  "offline.body": "Behold! While you were away, Happy High-Rise earned... {amount} Coins",
+  "offline.title": "Welcome Back!",
+  "offline.lead": "Mayor Cat kept things cozy while you were out! Your tower earned:",
+  "offline.body": "Mayor Cat kept things cozy while you were out! Your tower earned {amount} Coins",
+  "offline.coins_unit": "Coins",
+  "offline.floors_done": "{count} floor(s) ready to visit!",
+  "offline.stock_note": "A few shelves ran low — restock when you're ready.",
+  "offline.away_capped": "Away {time} (8h Coin cap)",
+  "offline.away_time": "Away {time}",
   "offline.continue": "CONTINUE",
 
   // Seek-and-Find Events
