@@ -218,6 +218,12 @@ export class TowerView {
             }
             return this.elevatorSystem.spawnPassenger(true) !== null;
           },
+          onSpawnVipType: (vipType) => {
+            if (this.elevatorSystem.getVipQueue().length >= MAX_VIP_QUEUE_SIZE) {
+              return false;
+            }
+            return this.elevatorSystem.spawnPassenger(true, vipType) !== null;
+          },
           onToast: (msg) => this.showToast(msg),
         });
       },
@@ -630,7 +636,7 @@ export class TowerView {
     });
   }
 
-  private showToast(msg: string): void {
+  public showToast(msg: string): void {
     this.toastText = msg;
     this.toastTimerSec = 5.5;
   }

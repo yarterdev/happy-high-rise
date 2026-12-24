@@ -7,6 +7,8 @@ import { CanvasStage } from "./engine/CanvasStage";
 import { InputManager } from "./engine/InputManager";
 import { AudioManager } from "./systems/AudioManager";
 import { GameManager } from "./systems/GameManager";
+import { openDevCheatModal } from "./ui/DevCheatModal";
+import { MAX_VIP_QUEUE_SIZE } from "./core/ElevatorSystem";
 import { ModalManager } from "./ui/ModalManager";
 import { openOfflineModal } from "./ui/OfflineModal";
 
@@ -88,6 +90,28 @@ window.__HHR__ = {
     openOfflineModal({ modalManager, result });
   },
 };
+
+if (import.meta.env.DEV) {
+  window.addEventListener("keydown", (event) => {
+    if (event.code !== "Backquote") return;
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    event.preventDefault();
+    if (modalManager.getActive()?.id === "dev_cheat_modal") {
+      modalManager.pop();
+      return;
+    }
+    openDevCheatModal({
+      modalManager,
+      onSpawnVipType: (vipType) => {
+        const es = towerView.getElevatorSystem();
+        if (es.getVipQueue().length >= MAX_VIP_QUEUE_SIZE) return false;
+        return es.spawnPassenger(true, vipType) !== null;
+      },
+      onToast: (msg) => towerView.showToast(msg),
+    });
+  });
+}
 
 let hiddenAtMs: number | null = null;
 document.addEventListener("visibilitychange", () => {

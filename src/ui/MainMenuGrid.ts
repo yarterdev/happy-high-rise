@@ -2,12 +2,13 @@ import { DECOR_CATALOG, HAT_CATALOG } from "../config/CosmeticCatalog";
 import { APP_VERSION, SAVE_BACKUP_FILENAME } from "../config/ThemeConstants";
 import { AssetLoader } from "../engine/AssetLoader";
 import { getHeadTopOffset } from "../entities/NPCEntity";
-import { ALL_SPECIES, type FloorData } from "../models/GameTypes";
+import { ALL_SPECIES, type FloorData, type VipType } from "../models/GameTypes";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t, type SupportedLanguage } from "../systems/I18n";
+import { openDevCheatModal } from "./DevCheatModal";
+import { DevComboTracker } from "./DevComboTracker";
 import type { ModalManager } from "./ModalManager";
-import { openOfflineModal } from "./OfflineModal";
 import { openStoreSubMenu } from "./StoreSubMenu";
 
 export type MenuViewId =
@@ -31,6 +32,8 @@ export interface OpenMainMenuOptions {
   onOpenResidential?: (floorIndex: number) => void;
   onOpenCommercial?: (floorIndex: number) => void;
   onSpawnVip?: () => boolean;
+  onSpawnVipType?: (vipType: VipType) => boolean;
+  onSummonNeighbor?: () => boolean;
   onToast?: (msg: string) => void;
 }
 
@@ -66,6 +69,8 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     onOpenResidential,
     onOpenCommercial,
     onSpawnVip,
+    onSpawnVipType,
+    onSummonNeighbor,
     onToast,
   } = options;
   const gm = GameManager.getInstance();
@@ -76,6 +81,17 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
   let importDraft = "";
   let statusMsg: string | null = null;
   let statusTimer: number | null = null;
+
+  const combo = new DevComboTracker(() => {
+    AudioManager.getInstance().playPerfect();
+    AudioManager.getInstance().haptic(20);
+    openDevCheatModal({
+      modalManager,
+      onSummonNeighbor,
+      onSpawnVipType,
+      onToast,
+    });
+  });
 
   const root = document.createElement("div");
   root.className = "hhr-screen-modal hhr-menu-screen";
@@ -110,6 +126,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
   };
 
   const openStore = () => {
+    combo.reset();
     openStoreSubMenu({
       modalManager,
       onSpawnVip,
@@ -119,6 +136,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
 
   const switchView = (next: MenuViewId) => {
     AudioManager.getInstance().playTap();
+    combo.reset();
     resetArmed = false;
     activeView = next;
     if (next === "achievements") {
@@ -204,6 +222,14 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     const floorSpan = document.createElement("span");
     floorSpan.textContent = String(gm.getBuiltFloorCount());
     floorPill.appendChild(floorSpan);
+    floorPill.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      if (activeView === "settings") {
+        combo.handleFloorCountTap();
+      } else {
+        combo.handleStrayTap();
+      }
+    });
 
     topBarEl.append(popPill, utils, floorPill);
   };
@@ -979,6 +1005,10 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     aboutHead.className = "hhr-settings-hero";
     const mayorImg = img("assets/sprites/icons/mission_portrait.png", "Mayor Cat");
     mayorImg.dataset.settingsPortrait = "mayor_cat";
+    mayorImg.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      combo.handlePortraitTap();
+    });
     const heroText = document.createElement("div");
     heroText.className = "hhr-menu-card-copy";
     const heroTitle = document.createElement("strong");
@@ -1085,7 +1115,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     }
     bodyEl.appendChild(toggleGrid);
 
-    // Save / Export / Import / Temporary Test Offline +2h
+    // Save / Export (Test Offline +2h moved into hidden DevCheatModal in Step 10.5)
     const actionsRow = document.createElement("div");
     actionsRow.className = "hhr-settings-actions";
 
@@ -1123,33 +1153,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
       renderBody();
     });
 
-    const offlineBtn = document.createElement("button");
-    offlineBtn.type = "button";
-    offlineBtn.className = "hhr-mini-btn is-amber";
-    offlineBtn.dataset.action = "test-offline-2h";
-    offlineBtn.textContent = t("menu.test_offline_2h");
-    offlineBtn.addEventListener("click", () => {
-      AudioManager.getInstance().playPerfect();
-      const res = gm.simulateOfflinePreview(7200);
-      renderTopBar();
-      renderBottomBar();
-      openOfflineModal({
-        modalManager,
-        result: res,
-        onContinue: () => {
-          renderTopBar();
-          renderBottomBar();
-          showStatus(
-            t("menu.offline_preview_toast", {
-              coins: res.coinsEarned.toFormattedString(),
-              floors: res.finishedFloors.length,
-            }),
-          );
-        },
-      });
-    });
-
-    actionsRow.append(saveBtn, exportBtn, offlineBtn);
+    actionsRow.append(saveBtn, exportBtn);
     bodyEl.appendChild(actionsRow);
 
     if (exportedJsonText !== null) {
@@ -1287,6 +1291,15 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     verFooter.className = "hhr-version-footer";
     verFooter.dataset.versionLabel = APP_VERSION;
     verFooter.textContent = APP_VERSION;
+    verFooter.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      combo.startVersionHold();
+    });
+    const cancelHold = () => combo.cancelVersionHold();
+    verFooter.addEventListener("pointerup", cancelHold);
+    verFooter.addEventListener("pointercancel", cancelHold);
+    verFooter.addEventListener("pointerleave", cancelHold);
+    verFooter.addEventListener("contextmenu", (e) => e.preventDefault());
     aboutCard.append(aboutTitle, aboutBody, verFooter);
     bodyEl.appendChild(aboutCard);
   };
@@ -1388,6 +1401,17 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
   const onPointerDownRoot = () => {
     pointerDownInside = true;
   };
+  const onStrayClickRoot = (event: MouseEvent) => {
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest(
+        "[data-settings-portrait='mayor_cat'], [data-menu-stat='floors'], [data-version-label]",
+      )
+    ) {
+      return;
+    }
+    combo.handleStrayTap();
+  };
   const onPointerUpRoot = () => {
     pointerDownInside = false;
     if (pendingRefresh) {
@@ -1399,6 +1423,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     }
   };
   root.addEventListener("pointerdown", onPointerDownRoot);
+  root.addEventListener("click", onStrayClickRoot);
   root.addEventListener("pointerup", onPointerUpRoot);
   root.addEventListener("pointercancel", onPointerUpRoot);
 
@@ -1436,7 +1461,9 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     element: root,
     dismissOnBackdrop: false,
     onClose: () => {
+      combo.destroy();
       root.removeEventListener("pointerdown", onPointerDownRoot);
+      root.removeEventListener("click", onStrayClickRoot);
       root.removeEventListener("pointerup", onPointerUpRoot);
       root.removeEventListener("pointercancel", onPointerUpRoot);
       if (statusTimer !== null) window.clearTimeout(statusTimer);

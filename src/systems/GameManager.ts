@@ -1,6 +1,7 @@
 import { getDecorCatalogItem, getHatCatalogItem } from "../config/CosmeticCatalog";
 import { BigNumber } from "../models/BigNumber";
 import {
+  ALL_DECOR,
   ALL_HATS,
   ALL_SPECIES,
   createStarterAchievements,
@@ -1915,10 +1916,100 @@ export class GameManager {
   }
 
   /**
-   * Temporary helper for Settings "Test Offline +2h" (moves to DevCheatModal in Step 10.5).
+   * Temporary helper for Settings/DevTools offline simulation.
    */
   public simulateOfflinePreview(seconds = 7200): OfflineProgressResult {
     return this.processOfflineElapsed(seconds);
+  }
+
+  // --- Step 10.5: Developer Cheat Helpers (called exclusively by DevCheatModal) ---
+
+  public multiplyCoins(factor: number): BigNumber {
+    const current = this.getCoins();
+    const base = current.toNumber() > 0 ? current : BigNumber.fromNumber(1);
+    const next = base.multiplyFloat(factor);
+    this.state.coins = next.toJSON();
+    this.emit("coinsChanged", next);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return next;
+  }
+
+  public finishAllConstruction(): string[] {
+    const finished: string[] = [];
+    for (const floor of this.state.floors) {
+      if (floor.constructionRemainingSec > 0) {
+        floor.constructionRemainingSec = 0;
+        finished.push(floor.name);
+        this.emit("floorCompleted", floor);
+      }
+    }
+    if (finished.length > 0) {
+      this.checkAchievements();
+      this.emit("stateChanged", this.state);
+      this.saveManager.saveNow();
+    }
+    return finished;
+  }
+
+  public restockAllShopsPerfect(): number {
+    let count = 0;
+    for (const floor of this.state.floors) {
+      if (!this.isCommercialFloor(floor) || floor.constructionRemainingSec > 0) continue;
+      for (let i = 0; i < floor.stockTiers.length; i++) {
+        if (!this.isTierUnlocked(floor, i as 0 | 1 | 2)) continue;
+        const st = floor.stockTiers[i];
+        st.currentQuantity = st.maxQuantity;
+        st.restocking = false;
+        st.restockRemainingSec = 0;
+        st.qualityMultiplier = 2.0;
+        count++;
+      }
+    }
+    if (count > 0) {
+      this.checkAchievements();
+      this.emit("stateChanged", this.state);
+      this.saveManager.saveNow();
+    }
+    return count;
+  }
+
+  public maxElevatorSpeed(): number {
+    this.state.elevatorSpeedLevel = 10;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return this.state.elevatorSpeedLevel;
+  }
+
+  public unlockAllCosmetics(): { decorAdded: number; hatsAdded: number } {
+    let decorAdded = 0;
+    let hatsAdded = 0;
+    for (const d of ALL_DECOR) {
+      if (!this.state.unlockedDecor.includes(d)) {
+        this.state.unlockedDecor.push(d);
+        decorAdded++;
+      }
+    }
+    for (const h of ALL_HATS) {
+      if (!this.state.unlockedHats.includes(h)) {
+        this.state.unlockedHats.push(h);
+        hatsAdded++;
+      }
+    }
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return { decorAdded, hatsAdded };
+  }
+
+  public summonNeighborToOpenApt(): NeighborData | null {
+    const openApt = this.state.floors.find(
+      (f) => f.type === "residential" && f.constructionRemainingSec <= 0 && f.residentIds.length < MAX_APARTMENT_RESIDENTS,
+    );
+    if (!openApt) return null;
+    const species = ALL_SPECIES[Math.floor(Math.random() * ALL_SPECIES.length)];
+    const pool = this.state.unlockedHats.length > 0 ? this.state.unlockedHats : (["none"] as HatId[]);
+    const hat = pool[Math.floor(Math.random() * pool.length)];
+    return this.moveInNewNeighbor(species, hat, openApt.floorIndex);
   }
 }
 

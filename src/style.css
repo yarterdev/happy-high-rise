@@ -2689,3 +2689,181 @@ body.large-text #modal-root {
   letter-spacing: 0.04em;
   margin-top: calc(12px * var(--ui-scale));
 }
+
+/* =====================================================================
+ * Step 10.5: Settings 2-col actions, silent touch-hold guards & DevCheatModal
+ * Strictly styled in Happy High-Rise's oak/walnut + cream parchment palette
+ * ===================================================================== */
+.hhr-settings-actions {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+[data-settings-portrait="mayor_cat"],
+[data-menu-stat="floors"],
+[data-version-label] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.hhr-dev-screen {
+  background: linear-gradient(180deg, var(--parchment-light) 0%, var(--parchment-mid) 100%);
+  border: 3px solid var(--oak-wood);
+  box-shadow:
+    inset 0 0 0 2px var(--oak-light),
+    inset 0 0 0 3px var(--walnut-wood),
+    0 0 0 2px var(--ink-outline);
+  color: var(--espresso-ink);
+}
+
+.hhr-dev-topbar {
+  gap: calc(6px * var(--ui-scale));
+}
+
+.hhr-dev-badge {
+  background: var(--terracotta-btn);
+  color: #fff6e5;
+  border: 2px solid var(--ink-outline);
+  border-radius: 3px;
+  padding: 1px calc(5px * var(--ui-scale));
+  font-size: 0.62em;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 #e9907d;
+  flex-shrink: 0;
+}
+
+.hhr-dev-title {
+  margin: 0;
+  flex: 1;
+  font-size: 0.8em;
+  color: #fff6e5;
+  text-shadow: 0 1px 0 var(--ink-outline);
+}
+
+.hhr-dev-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: calc(4px * var(--ui-scale));
+  padding: calc(5px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  background: var(--parchment-deep);
+  border-bottom: 2px solid var(--oak-wood);
+}
+
+.hhr-dev-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: calc(3px * var(--ui-scale)) calc(4px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 1px solid var(--oak-wood);
+  border-radius: 3px;
+  color: var(--espresso-ink);
+  font-size: 0.62em;
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.hhr-dev-chip img {
+  width: calc(11px * var(--ui-scale));
+  height: calc(11px * var(--ui-scale));
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.hhr-dev-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale));
+  padding: calc(8px * var(--ui-scale));
+}
+
+.hhr-dev-section {
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-wood);
+  border-radius: calc(4px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale));
+  box-shadow:
+    0 0 0 1px var(--ink-outline),
+    inset 0 1px 0 #fffdf7;
+}
+
+.hhr-dev-section-title {
+  margin: 0 0 calc(5px * var(--ui-scale));
+  font-size: 0.68em;
+  color: var(--walnut-wood);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--parchment-deep);
+  padding-bottom: 2px;
+}
+
+.hhr-dev-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: calc(5px * var(--ui-scale));
+}
+
+.hhr-dev-btn {
+  appearance: none;
+  padding: calc(6px * var(--ui-scale)) calc(5px * var(--ui-scale));
+  min-height: calc(28px * var(--ui-scale));
+  font-family: inherit;
+  font-size: 0.62em;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  border: 2px solid var(--ink-outline);
+  border-radius: 3px;
+  cursor: pointer;
+  overflow-wrap: break-word;
+}
+
+.hhr-dev-btn.is-parchment {
+  background: linear-gradient(180deg, var(--parchment-card) 0%, var(--parchment-deep) 100%);
+  color: var(--espresso-ink);
+  box-shadow: inset 0 2px 0 #fffdf7, inset 0 -2px 0 #cbb58e;
+}
+
+.hhr-dev-btn.is-sage {
+  background: linear-gradient(180deg, var(--sage-hi) 0%, var(--sage-btn) 100%);
+  color: #fffdf7;
+  text-shadow: 0 1px 0 var(--ink-outline);
+  box-shadow: inset 0 2px 0 #b0e0bd, inset 0 -2px 0 var(--sage-dark);
+}
+
+.hhr-dev-btn.is-honey {
+  background: linear-gradient(180deg, var(--honey-hi) 0%, var(--honey-gold) 100%);
+  color: var(--espresso-ink);
+  box-shadow: inset 0 2px 0 #fff7db, inset 0 -2px 0 var(--honey-dark);
+}
+
+.hhr-dev-btn.is-terracotta {
+  background: linear-gradient(180deg, #df7f6b 0%, var(--terracotta-btn) 100%);
+  color: #fffdf7;
+  text-shadow: 0 1px 0 var(--ink-outline);
+  box-shadow: inset 0 2px 0 #f0a798, inset 0 -2px 0 var(--terracotta-dark);
+}
+
+.hhr-dev-btn.is-armed {
+  background: linear-gradient(180deg, #e04f3e 0%, #9b261b 100%);
+}
+
+.hhr-dev-btn:active {
+  transform: translateY(1px);
+}
+
+.hhr-dev-footer {
+  justify-content: space-between;
+  padding-right: calc(44px * var(--ui-scale));
+}
+
+.hhr-dev-note {
+  color: #f5ebd6;
+  font-size: 0.56em;
+  text-shadow: 0 1px 0 var(--ink-outline);
+}
+
