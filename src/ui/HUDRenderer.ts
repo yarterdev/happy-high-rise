@@ -30,13 +30,14 @@ function pointInRect(pt: LogicalPoint, r: Rect): boolean {
   return pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h;
 }
 
-export type ActionTrayKind = "vip" | "alert" | "build" | "stock" | "elevator";
+export type ActionTrayKind = "vip" | "social" | "alert" | "build" | "stock" | "elevator";
 
 interface ActionTrayItem {
   kind: ActionTrayKind;
   rect: Rect;
   badge: string;
   floorIndex: number | null;
+  socialKind?: "orange" | "blue" | "pink";
 }
 
 export interface HUDCallbacks {
@@ -62,7 +63,7 @@ const DOUBLE_TAP_WINDOW_MS = 340;
  * - Top bar (y: 0..20): Population, camera.png Photo Mode button, Floor Count (double-tap pans to Arrivals)
  * - Upper-left Mayor Cat Mission Portrait (24x24 inside purple beveled frame)
  * - Bottom bar (y: 360..384): Coins + [+], Crystals + [+], green MENU button
- * - Dynamic 5-button Action Tray at y = 334 (VIP, CLOSED alert, Construction, Restock, Elevator)
+ * - Dynamic 5-button Action Tray at y = 334 (VIP, Social Bubble, CLOSED alert, Construction, Restock, Elevator)
  * - Photo Mode: hides HUD/buttons for 1 tap and exports a 4x PNG (happy-high-rise-photo.png)
  */
 export class HUDRenderer {
@@ -133,6 +134,7 @@ export class HUDRenderer {
     const floors = gm.getState().floors;
 
     const vipCount = elevator.getVipQueue().length;
+    const bubbles = gm.getActiveProblemBubbles();
     const closedFloors = floors.filter(
       (f) => gm.isCommercialFloor(f) && CommercialFloor.getActionType(f) === "alert",
     );
@@ -143,9 +145,22 @@ export class HUDRenderer {
     const activePass = elevator.getActivePassenger();
     const hasDrivableElev = activePass !== null && elevator.canDriveFromHud();
 
-    const raw: Array<{ kind: ActionTrayKind; badge: string; floorIndex: number | null }> = [];
+    const raw: Array<{
+      kind: ActionTrayKind;
+      badge: string;
+      floorIndex: number | null;
+      socialKind?: "orange" | "blue" | "pink";
+    }> = [];
     if (vipCount > 0) {
       raw.push({ kind: "vip", badge: String(vipCount), floorIndex: 0 });
+    }
+    if (bubbles.length > 0) {
+      raw.push({
+        kind: "social",
+        badge: bubbles.length > 1 ? String(bubbles.length) : "",
+        floorIndex: bubbles[0].floorIndex,
+        socialKind: bubbles[0].problem.kind,
+      });
     }
     if (closedFloors.length > 0) {
       raw.push({
@@ -283,6 +298,9 @@ export class HUDRenderer {
       if (item.kind === "vip") {
         this.callbacks.onPanToFloor(0);
         this.callbacks.onBoardVip();
+      } else if (item.kind === "social" && item.floorIndex !== null) {
+        this.callbacks.onPanToFloor(item.floorIndex);
+        this.callbacks.onToast(t("bubble.tray_pan", { floor: item.floorIndex }));
       } else if (item.kind === "alert" && item.floorIndex !== null) {
         this.callbacks.onPanToFloor(item.floorIndex);
         this.callbacks.onOpenCommercial(item.floorIndex);
@@ -390,6 +408,9 @@ export class HUDRenderer {
       if (item.kind === "vip") {
         variant = "sage";
         iconKey = "vip_crown";
+      } else if (item.kind === "social") {
+        variant = "parchment";
+        iconKey = `bubble_${item.socialKind ?? "orange"}`;
       } else if (item.kind === "alert") {
         variant = "honey";
         iconKey = "alert_excl";

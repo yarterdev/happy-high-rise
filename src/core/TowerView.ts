@@ -46,6 +46,7 @@ import { openMainMenuGrid } from "../ui/MainMenuGrid";
 import type { ModalManager } from "../ui/ModalManager";
 import { openMoveLevelModal } from "../ui/MoveLevelModal";
 import { openNewsFlashModal } from "../ui/NewsFlashModal";
+import { openProblemBubbleModal } from "../ui/ProblemBubbleModal";
 import { openResidentialInspectModal } from "../ui/ResidentialInspectModal";
 import { openStoreSubMenu } from "../ui/StoreSubMenu";
 import { TutorialOverlay } from "../ui/TutorialOverlay";
@@ -103,6 +104,8 @@ export class TowerView {
   private lastRenderCtx: CanvasRenderingContext2D | null = null;
   private bountyTimerSec = 180 + Math.random() * 120; // 3-5 min
   private bountyPulseSec = 0;
+  private problemBubbleTimerSec = 60 + Math.random() * 60; // Step 13B: 60-120s (max 2 active, zero penalty)
+  private bubblePulseSec = 0;
 
   private flashFloorIndex: number | null = null;
   private flashTimerSec = 0;
@@ -243,6 +246,21 @@ export class TowerView {
           onTriggerNewsFlash: () => {
             openNewsFlashModal({ modalManager: this.modalManager });
           },
+          onSpawnProblemBubble: (kind) => {
+            const spawned = GameManager.getInstance().spawnProblemBubble(kind, true);
+            if (spawned) {
+              this.camera.panToFloor(spawned.floorIndex);
+              this.showToast(
+                t("bubble.spawned_toast", {
+                  kind: t(`bubble.${kind}.title` as Parameters<typeof t>[0]),
+                  floor: spawned.floorIndex,
+                }),
+              );
+            } else {
+              AudioManager.getInstance().playError();
+              this.showToast(t("bubble.spawn_unavailable"));
+            }
+          },
           onToast: (msg) => this.showToast(msg),
         });
       },
@@ -373,8 +391,43 @@ export class TowerView {
           return true;
         }
 
-        // Check visible scaffolding HURRY buttons & commercial yellow action buttons
+        // Step 13B: Check floating 12x12 bobbing Problem Bubbles above Residential headers
         const gm = GameManager.getInstance();
+        const activeBubbles = gm.getActiveProblemBubbles();
+        const perFloorCount = new Map<number, number>();
+        const reducedMotion = gm.getState().settings.reducedMotion;
+        for (const b of activeBubbles) {
+          const sy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(b.floorIndex));
+          if (!this.floorRenderer.isVisible(sy)) continue;
+          const slotIdx = perFloorCount.get(b.floorIndex) ?? 0;
+          perFloorCount.set(b.floorIndex, slotIdx + 1);
+          const bob = reducedMotion ? 0 : Math.round(Math.sin(this.bubblePulseSec * 4.2 + slotIdx * 1.3) * 1.5);
+          // Generous 18x18 touch hit area centered on the 12x12 bobbing sprite
+          const hitRect: Rect = {
+            x: SHAFT_WIDTH + FLOOR_WIDTH - 16 - slotIdx * 15 - 3,
+            y: Math.round(sy - 5 + bob) - 3,
+            w: 18,
+            h: 18,
+          };
+          if (pointInRect(pt, hitRect)) {
+            AudioManager.getInstance().playTap();
+            AudioManager.getInstance().haptic(10);
+            openProblemBubbleModal({
+              modalManager: this.modalManager,
+              bubble: b,
+              onToast: (msg) => this.showToast(msg),
+              onMovedInTogether: (fi) => {
+                this.camera.panToFloor(fi);
+                this.flashFloorIndex = fi;
+                this.flashTimerSec = 0.55;
+                this.syncNpcEntities();
+              },
+            });
+            return true;
+          }
+        }
+
+        // Check visible scaffolding HURRY buttons & commercial yellow action buttons
         for (const floor of gm.getState().floors) {
           const sy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(floor.floorIndex));
           if (!this.floorRenderer.isVisible(sy)) continue;
@@ -729,6 +782,7 @@ export class TowerView {
     }
 
     this.bountyPulseSec += dtSec;
+    this.bubblePulseSec += dtSec;
     const gmCheck = GameManager.getInstance();
     if (!gmCheck.getActiveBountyTarget() && gmCheck.getState().neighbors.length >= 3) {
       this.bountyTimerSec -= dtSec;
@@ -739,6 +793,15 @@ export class TowerView {
           this.showToast(t("bounty.offer", { theme, name: started.name }));
         }
         this.bountyTimerSec = 180 + Math.random() * 120;
+      }
+    }
+
+    // Step 13B: Pure-reward Problem Bubbles spawn every 60-120s (max 2 active, zero penalty if ignored)
+    if (gmCheck.getActiveProblemBubbles().length < 2) {
+      this.problemBubbleTimerSec -= dtSec;
+      if (this.problemBubbleTimerSec <= 0) {
+        gmCheck.spawnProblemBubble();
+        this.problemBubbleTimerSec = 60 + Math.random() * 60;
       }
     }
 
@@ -997,6 +1060,24 @@ export class TowerView {
         const sy = builtVisibleFloors.get(floor.floorIndex);
         if (sy === undefined) continue;
         this.floorRenderer.renderCommercialActionButton(ctx, floor, sy);
+      }
+
+      // 5e. Step 13B: Render floating 12x12 bobbing Problem Bubbles above Residential headers
+      const perFloorCount = new Map<number, number>();
+      for (const b of gm.getActiveProblemBubbles()) {
+        const sy = builtVisibleFloors.get(b.floorIndex);
+        if (sy === undefined) continue;
+        const slotIdx = perFloorCount.get(b.floorIndex) ?? 0;
+        perFloorCount.set(b.floorIndex, slotIdx + 1);
+        const bob = reducedMotion
+          ? 0
+          : Math.round(Math.sin(this.bubblePulseSec * 4.2 + slotIdx * 1.3) * 1.5);
+        const bx = Math.round(SHAFT_WIDTH + FLOOR_WIDTH - 16 - slotIdx * 15);
+        const by = Math.round(sy - 5 + bob);
+        // Subtle soft shadow outline underneath bobbing bubble
+        ctx.fillStyle = "rgba(26,22,36,0.28)";
+        ctx.fillRect(bx + 2, by + 12, 8, 2);
+        this.assets.drawSprite(ctx, `bubble_${b.problem.kind}`, bx, by, 12, 12);
       }
     }
 

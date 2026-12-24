@@ -3,6 +3,7 @@ import { BigNumber } from "../models/BigNumber";
 import {
   ALL_DECOR,
   ALL_HATS,
+  ALL_SNACKS,
   ALL_SPECIES,
   createStarterAchievements,
   pickRandomSublevelName,
@@ -15,6 +16,7 @@ import {
   type HatId,
   type NeighborData,
   type PocketItemId,
+  type ProblemBubbleData,
   type SaveState,
   type SeekEventTheme,
   type SnackId,
@@ -28,11 +30,15 @@ import { SaveManager, SCHEMA_VERSION } from "./SaveManager";
 import { SkyWeatherSystem } from "./SkyWeatherSystem";
 import {
   applySnackFeeding,
+  computeCompatibility,
   createEmptySnackPantry,
   generateTasteProfile,
   getSnackCatalogItem,
   grantNextPocketItem,
+  HAPPINESS_MAX_LEVEL,
+  HAPPINESS_MILESTONE_LEVELS,
   pickPersonality,
+  xpForNextHappinessLevel,
   type FeedSnackOutcome,
 } from "./SocialSystem";
 import {
@@ -506,6 +512,13 @@ export class GameManager {
       this.state.seekBounty.targetNeighborId = null;
     }
 
+    // 4b. Step 13B: Clear any Problem Bubbles referencing moved-out Neighbor
+    for (const remaining of this.state.neighbors) {
+      if (remaining.activeProblem?.partnerNeighborId === neighborId) {
+        remaining.activeProblem = null;
+      }
+    }
+
     // 5. Recompute couple bonuses across commercial floors
     this.recomputeCoupleBonuses();
 
@@ -586,9 +599,16 @@ export class GameManager {
         const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
         const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
         const favoriteFactor = worker ? 1 + (worker.favoriteWorkBonus ?? 0) : 1.0;
+        const harmonyFactor = worker && worker.harmonyBoostUntilMs > Date.now() ? 1.2 : 1.0;
         const baseUnitsPerSec = 0.25 * (1 + (floor.level - 1) * 0.2);
         floorRate +=
-          baseUnitsPerSec * tier.unitValue * tier.qualityMultiplier * skillFactor * dreamFactor * favoriteFactor;
+          baseUnitsPerSec *
+          tier.unitValue *
+          tier.qualityMultiplier *
+          skillFactor *
+          dreamFactor *
+          favoriteFactor *
+          harmonyFactor;
       }
 
       if (floor.coupleBonusActive) {
@@ -1384,6 +1404,7 @@ export class GameManager {
     const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
     const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
     const favoriteFactor = worker ? 1 + (worker.favoriteWorkBonus ?? 0) : 1.0;
+    const harmonyFactor = this.isFloorHarmonyBoostActive(floor.floorIndex) ? 1.2 : 1.0;
     const coupleFactor = floor.coupleBonusActive ? 1.25 : 1.0;
     const levelFactor = 1 + (floor.level - 1) * 0.2;
     const weatherFactor =
@@ -1400,6 +1421,7 @@ export class GameManager {
           skillFactor *
           dreamFactor *
           favoriteFactor *
+          harmonyFactor *
           coupleFactor *
           levelFactor *
           weatherFactor *
@@ -1448,6 +1470,7 @@ export class GameManager {
           const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
           const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
           const favoriteFactor = worker ? 1 + (worker.favoriteWorkBonus ?? 0) : 1.0;
+          const harmonyFactor = this.isFloorHarmonyBoostActive(floor.floorIndex) ? 1.2 : 1.0;
           const coupleFactor = floor.coupleBonusActive ? 1.25 : 1.0;
           const levelFactor = 1 + (floor.level - 1) * 0.2;
           const qty = best.currentQuantity;
@@ -1460,6 +1483,7 @@ export class GameManager {
                 skillFactor *
                 dreamFactor *
                 favoriteFactor *
+                harmonyFactor *
                 coupleFactor *
                 levelFactor,
             ),
@@ -2218,6 +2242,421 @@ export class GameManager {
     const outcome = this.feedNeighborSnack(neighborId, snackId);
     return outcome ? { ok: true, outcome } : { ok: false, reason: "no_neighbor" };
   }
+
+  // --- Step 13B: Pure-Reward Apartment Problem Bubbles (NO naptime dreams, ZERO penalties) ---
+
+  public isFloorHarmonyBoostActive(floorIndex: number): boolean {
+    const floor = this.getFloor(floorIndex);
+    if (!floor) return false;
+    const now = Date.now();
+    return floor.workerIds.some((id) => {
+      if (!id) return false;
+      const w = this.getNeighbor(id);
+      return Boolean(w && w.harmonyBoostUntilMs > now);
+    });
+  }
+
+  public getActiveProblemBubbles(): ActiveProblemBubble[] {
+    const list: ActiveProblemBubble[] = [];
+    for (const n of this.state.neighbors) {
+      if (!n.activeProblem) continue;
+      const home = this.getFloor(n.homeFloorIndex);
+      if (!home || home.type !== "residential" || home.constructionRemainingSec > 0) continue;
+      list.push({
+        neighborId: n.id,
+        floorIndex: home.floorIndex,
+        problem: n.activeProblem,
+      });
+    }
+    return list.sort((a, b) => a.problem.createdAtMs - b.problem.createdAtMs);
+  }
+
+  private grantNeighborHappinessXp(neighbor: NeighborData, amount: number): {
+    levelsGained: number;
+    giftedItems: PocketItemId[];
+  } {
+    const startLevel = neighbor.happinessLevel;
+    let levelsGained = 0;
+    const giftedItems: PocketItemId[] = [];
+    if (neighbor.happinessLevel < HAPPINESS_MAX_LEVEL) {
+      neighbor.happinessXp += Math.max(0, Math.floor(amount));
+      while (
+        neighbor.happinessLevel < HAPPINESS_MAX_LEVEL &&
+        neighbor.happinessXp >= xpForNextHappinessLevel(neighbor.happinessLevel)
+      ) {
+        neighbor.happinessXp -= xpForNextHappinessLevel(neighbor.happinessLevel);
+        neighbor.happinessLevel += 1;
+        levelsGained += 1;
+      }
+      if (neighbor.happinessLevel >= HAPPINESS_MAX_LEVEL) {
+        neighbor.happinessXp = 0;
+      }
+      for (const milestone of HAPPINESS_MILESTONE_LEVELS) {
+        if (startLevel < milestone && neighbor.happinessLevel >= milestone) {
+          const item = grantNextPocketItem(neighbor);
+          if (item) giftedItems.push(item);
+        }
+      }
+    }
+    return { levelsGained, giftedItems };
+  }
+
+  public spawnProblemBubble(
+    preferredKind?: "orange" | "blue" | "pink",
+    force = false,
+  ): ActiveProblemBubble | null {
+    const builtApts = new Set(
+      this.state.floors
+        .filter((f) => f.type === "residential" && f.constructionRemainingSec <= 0)
+        .map((f) => f.floorIndex),
+    );
+    const active = this.getActiveProblemBubbles();
+    if (active.length >= 2) {
+      if (!force) return null;
+      // Clear oldest active bubble so DevCheat testing always spawns cleanly (still max 2 active!)
+      const oldest = this.getNeighbor(active[0].neighborId);
+      if (oldest) oldest.activeProblem = null;
+    }
+
+    const candidates = this.state.neighbors.filter(
+      (n) => builtApts.has(n.homeFloorIndex) && !n.activeProblem,
+    );
+    if (candidates.length === 0) return null;
+
+    const kinds: Array<"orange" | "blue" | "pink"> = preferredKind
+      ? [preferredKind]
+      : ["orange", "blue", "pink"];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+
+    const now = Date.now();
+    let chosen: NeighborData | undefined;
+    let problem: ProblemBubbleData | null = null;
+
+    if (kind === "pink") {
+      const singles = candidates.filter((n) => n.relationshipStatus !== "couple");
+      for (const s of singles) {
+        const other = this.state.neighbors.find(
+          (o) => o.id !== s.id && o.relationshipStatus !== "couple",
+        );
+        if (other) {
+          chosen = s;
+          problem = { kind: "pink", partnerNeighborId: other.id, createdAtMs: now };
+          break;
+        }
+      }
+      if (!problem && force && this.state.neighbors.length >= 2) {
+        const s = candidates[0];
+        const other = this.state.neighbors.find((o) => o.id !== s.id);
+        if (other) {
+          chosen = s;
+          problem = { kind: "pink", partnerNeighborId: other.id, createdAtMs: now };
+        }
+      }
+      if (!problem) {
+        if (preferredKind === "pink") return null;
+        return this.spawnProblemBubble("orange", force);
+      }
+    } else if (kind === "blue") {
+      // Prefer roommate in same apartment, else any other Neighbor in the tower
+      for (const n of candidates) {
+        const roommate = this.state.neighbors.find(
+          (o) => o.id !== n.id && o.homeFloorIndex === n.homeFloorIndex,
+        );
+        if (roommate) {
+          chosen = n;
+          problem = { kind: "blue", partnerNeighborId: roommate.id, createdAtMs: now };
+          break;
+        }
+      }
+      if (!problem) {
+        const n = candidates[0];
+        const other = this.state.neighbors.find((o) => o.id !== n.id);
+        if (other) {
+          chosen = n;
+          problem = { kind: "blue", partnerNeighborId: other.id, createdAtMs: now };
+        }
+      }
+      if (!problem) {
+        if (preferredKind === "blue") return null;
+        return this.spawnProblemBubble("orange", force);
+      }
+    } else {
+      chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      const pool: SnackId[] = [
+        chosen.tasteProfile.favorite,
+        ...chosen.tasteProfile.likes,
+      ];
+      const snackId =
+        pool[Math.floor(Math.random() * pool.length)] ??
+        ALL_SNACKS[Math.floor(Math.random() * ALL_SNACKS.length)];
+      problem = { kind: "orange", snackId, createdAtMs: now };
+    }
+
+    if (!chosen || !problem) return null;
+    chosen.activeProblem = problem;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return {
+      neighborId: chosen.id,
+      floorIndex: chosen.homeFloorIndex,
+      problem,
+    };
+  }
+
+  public resolveOrangeProblem(neighborId: string): {
+    coins: number;
+    xp: number;
+    crystals: number;
+    levelsGained: number;
+    giftedItems: PocketItemId[];
+  } | null {
+    const neighbor = this.getNeighbor(neighborId);
+    if (!neighbor || neighbor.activeProblem?.kind !== "orange") return null;
+
+    neighbor.activeProblem = null;
+    const coins = 120 + neighbor.homeFloorIndex * 35;
+    const xp = 40;
+    const crystals = Math.random() < 0.35 ? 1 : 0;
+
+    const prog = this.grantNeighborHappinessXp(neighbor, xp);
+    this.addCoins(coins);
+    if (crystals > 0) {
+      this.addCrystals(crystals);
+    }
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return { coins, xp, crystals, ...prog };
+  }
+
+  public resolveBlueProblem(
+    neighborId: string,
+    _choice: "tea" | "listen",
+  ): {
+    neighborName: string;
+    partnerName: string;
+    harmonyUntilMs: number;
+    crystals: number;
+    xp: number;
+    giftedItems: PocketItemId[];
+  } | null {
+    const neighbor = this.getNeighbor(neighborId);
+    if (!neighbor || neighbor.activeProblem?.kind !== "blue") return null;
+
+    const partnerId = neighbor.activeProblem.partnerNeighborId;
+    const partner = partnerId ? this.getNeighbor(partnerId) : undefined;
+
+    neighbor.activeProblem = null;
+    if (
+      partner &&
+      partner.activeProblem?.kind === "blue" &&
+      partner.activeProblem.partnerNeighborId === neighborId
+    ) {
+      partner.activeProblem = null;
+    }
+
+    const harmonyUntilMs = Date.now() + 5 * 60 * 1000; // 5-minute HARMONY BOOST (+20% sales/stock value)
+    neighbor.harmonyBoostUntilMs = harmonyUntilMs;
+    if (partner) partner.harmonyBoostUntilMs = harmonyUntilMs;
+
+    const xp = 45;
+    const p1 = this.grantNeighborHappinessXp(neighbor, xp);
+    const p2 = partner ? this.grantNeighborHappinessXp(partner, xp) : { levelsGained: 0, giftedItems: [] };
+    this.addCrystals(1);
+
+    const partnerName = partner?.name ?? neighbor.name;
+    this.addTowerTalkPost({
+      id: `post_harmony_${neighbor.id}_${Date.now()}`,
+      authorName: "Mayor Cat",
+      authorSpecies: "mayor_cat",
+      textKey: "bubble.blue.towertalk",
+      params: { a: neighbor.name, b: partnerName },
+      timestampMs: Date.now(),
+      read: false,
+      floorIndex: neighbor.homeFloorIndex,
+    });
+
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return {
+      neighborName: neighbor.name,
+      partnerName,
+      harmonyUntilMs,
+      crystals: 1,
+      xp,
+      giftedItems: [...p1.giftedItems, ...p2.giftedItems],
+    };
+  }
+
+  public getPinkCrushChance(
+    a: NeighborData,
+    b: NeighborData,
+    style: "sweet" | "goofy" | "bold",
+  ): number {
+    const compat = computeCompatibility(a, b).score;
+    const favored =
+      (style === "sweet" && (b.personality === "cozy" || b.personality === "zen")) ||
+      (style === "goofy" && (b.personality === "cheerful" || b.personality === "foodie")) ||
+      (style === "bold" && (b.personality === "curious" || b.personality === "artsy"));
+    const styleBonus = favored ? 12 : 4;
+    return Math.min(98, Math.max(45, Math.round(40 + compat * 0.55 + styleBonus)));
+  }
+
+  public resolvePinkCrush(
+    neighborId: string,
+    style: "sweet" | "goofy" | "bold",
+  ): {
+    accepted: boolean;
+    neighborId: string;
+    neighborName: string;
+    partnerId: string;
+    partnerName: string;
+    alreadyRoommates: boolean;
+    chance: number;
+  } | null {
+    const neighbor = this.getNeighbor(neighborId);
+    if (!neighbor || neighbor.activeProblem?.kind !== "pink") return null;
+    const partner = neighbor.activeProblem.partnerNeighborId
+      ? this.getNeighbor(neighbor.activeProblem.partnerNeighborId)
+      : undefined;
+    if (!partner) {
+      neighbor.activeProblem = null;
+      this.emit("stateChanged", this.state);
+      this.saveManager.saveNow();
+      return null;
+    }
+
+    const chance = this.getPinkCrushChance(neighbor, partner, style);
+    const accepted = Math.random() * 100 < chance;
+
+    neighbor.activeProblem = null;
+    if (
+      partner.activeProblem?.kind === "pink" &&
+      partner.activeProblem.partnerNeighborId === neighborId
+    ) {
+      partner.activeProblem = null;
+    }
+
+    if (accepted) {
+      // Clear any previous mismatched link cleanly
+      if (neighbor.partnerId && neighbor.partnerId !== partner.id) {
+        const old = this.getNeighbor(neighbor.partnerId);
+        if (old && old.partnerId === neighbor.id) {
+          old.partnerId = null;
+          old.relationshipStatus = "roommates";
+        }
+      }
+      if (partner.partnerId && partner.partnerId !== neighbor.id) {
+        const old = this.getNeighbor(partner.partnerId);
+        if (old && old.partnerId === partner.id) {
+          old.partnerId = null;
+          old.relationshipStatus = "roommates";
+        }
+      }
+      neighbor.relationshipStatus = "couple";
+      neighbor.partnerId = partner.id;
+      partner.relationshipStatus = "couple";
+      partner.partnerId = neighbor.id;
+      this.recomputeCoupleBonuses();
+      this.addTowerTalkPost({
+        id: `post_crush_${neighbor.id}_${Date.now()}`,
+        authorName: "Mayor Cat",
+        authorSpecies: "mayor_cat",
+        textKey: "bubble.pink.towertalk",
+        params: { a: neighbor.name, b: partner.name },
+        timestampMs: Date.now(),
+        read: false,
+        floorIndex: neighbor.homeFloorIndex,
+      });
+    } else {
+      // Friendly "pals first" — ZERO penalty, cozy XP gift!
+      this.grantNeighborHappinessXp(neighbor, 20);
+      this.grantNeighborHappinessXp(partner, 20);
+    }
+
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return {
+      accepted,
+      neighborId: neighbor.id,
+      neighborName: neighbor.name,
+      partnerId: partner.id,
+      partnerName: partner.name,
+      alreadyRoommates: neighbor.homeFloorIndex === partner.homeFloorIndex,
+      chance,
+    };
+  }
+
+  /**
+   * Moves a newly formed Couple into the same Residential apartment (skipping Step 6's 80/20 roll):
+   * - Moves into an open slot if available (< 4/4)
+   * - OR swaps with a single/uncoupled roommate if full
+   */
+  public moveCoupleInTogether(
+    neighborId: string,
+    partnerId: string,
+  ): { ok: boolean; floorIndex: number; swappedName?: string } {
+    const a = this.getNeighbor(neighborId);
+    const b = this.getNeighbor(partnerId);
+    if (!a || !b) return { ok: false, floorIndex: 1 };
+    if (a.homeFloorIndex === b.homeFloorIndex) {
+      return { ok: true, floorIndex: a.homeFloorIndex };
+    }
+
+    const homeA = this.getFloor(a.homeFloorIndex);
+    const homeB = this.getFloor(b.homeFloorIndex);
+    if (!homeA || !homeB) return { ok: false, floorIndex: a.homeFloorIndex };
+
+    if (homeA.residentIds.length < MAX_APARTMENT_RESIDENTS) {
+      homeB.residentIds = homeB.residentIds.filter((id) => id !== b.id);
+      homeA.residentIds.push(b.id);
+      b.homeFloorIndex = homeA.floorIndex;
+      this.recomputeCoupleBonuses();
+      this.emit("stateChanged", this.state);
+      this.saveManager.saveNow();
+      return { ok: true, floorIndex: homeA.floorIndex };
+    }
+
+    // Apartment A is full (4/4): swap `b` with an uncoupled roommate in Apartment A
+    const swapTargetId = homeA.residentIds.find((id) => {
+      if (id === a.id) return false;
+      const r = this.getNeighbor(id);
+      return Boolean(r && r.relationshipStatus !== "couple");
+    });
+    if (!swapTargetId) {
+      // Fallback: if homeB has space, move `a` into `homeB`!
+      if (homeB.residentIds.length < MAX_APARTMENT_RESIDENTS) {
+        homeA.residentIds = homeA.residentIds.filter((id) => id !== a.id);
+        homeB.residentIds.push(a.id);
+        a.homeFloorIndex = homeB.floorIndex;
+        this.recomputeCoupleBonuses();
+        this.emit("stateChanged", this.state);
+        this.saveManager.saveNow();
+        return { ok: true, floorIndex: homeB.floorIndex };
+      }
+      return { ok: false, floorIndex: homeA.floorIndex };
+    }
+
+    const swapTarget = this.getNeighbor(swapTargetId);
+    homeA.residentIds = homeA.residentIds.map((id) => (id === swapTargetId ? b.id : id));
+    homeB.residentIds = homeB.residentIds.map((id) => (id === b.id ? swapTargetId : id));
+    b.homeFloorIndex = homeA.floorIndex;
+    if (swapTarget) swapTarget.homeFloorIndex = homeB.floorIndex;
+
+    this.recomputeCoupleBonuses();
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return {
+      ok: true,
+      floorIndex: homeA.floorIndex,
+      swappedName: swapTarget?.name,
+    };
+  }
+}
+
+export interface ActiveProblemBubble {
+  neighborId: string;
+  floorIndex: number;
+  problem: ProblemBubbleData;
 }
 
 export interface OfflineProgressResult {

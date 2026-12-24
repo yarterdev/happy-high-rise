@@ -39,6 +39,7 @@ export interface OpenMainMenuOptions {
   isElevatorRideActive?: () => boolean;
   onCycleSkyWeather?: () => void;
   onTriggerNewsFlash?: () => void;
+  onSpawnProblemBubble?: (kind: "orange" | "blue" | "pink") => void;
   onToast?: (msg: string) => void;
 }
 
@@ -79,6 +80,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     isElevatorRideActive,
     onCycleSkyWeather,
     onTriggerNewsFlash,
+    onSpawnProblemBubble,
     onToast,
   } = options;
   const gm = GameManager.getInstance();
@@ -101,6 +103,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
       onSpawnVipType,
       onCycleSkyWeather,
       onTriggerNewsFlash,
+      onSpawnProblemBubble,
       onToast,
     });
   });

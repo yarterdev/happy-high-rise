@@ -441,6 +441,47 @@ export const en = {
   "compat.blurb_cozy": "{a} and {b} make awesome balcony snack buddies.",
   "compat.blurb_quirky": "{a} and {b} keep the elevator rides wonderfully silly.",
   "compat.blurb_opposites": "{a} and {b} disagree on snacks — which makes every hangout funny!",
+
+  // Step 13B: Pure-Reward Apartment Problem Bubbles (ZERO penalties)
+  "bubble.zero_penalty": "Zero penalty — both choices are cozy!",
+  "bubble.resolved": "All settled! Everybody's smiling.",
+  "bubble.tray_pan": "Panned to a Neighbor bubble on F{floor}!",
+  "bubble.spawned_toast": "Spawned {kind} on F{floor}!",
+  "bubble.spawn_unavailable": "Need eligible Neighbors in a built apartment first.",
+
+  "bubble.orange.title": "COZY REQUEST",
+  "bubble.orange.desc": "{name} is daydreaming about a {snack}! Share a cheerful moment?",
+  "bubble.orange.reward": "Reward: Coins + 40 XP + 35% chance for +1 Crystal",
+  "bubble.orange.action": "FULFILL REQUEST",
+  "bubble.orange.done_title": "So Happy!",
+  "bubble.orange.done": "{name} beamed with joy! +{coins} Coins & +{xp} XP",
+
+  "bubble.blue.title": "FRIENDLY MEDIATION",
+  "bubble.blue.desc": "{a} and {b} both want the sunny windowsill! Help them patch things up?",
+  "bubble.blue.choice_tea": "Suggest a Tea Break",
+  "bubble.blue.choice_listen": "Share Both Sides",
+  "bubble.blue.done_title": "All Patched Up!",
+  "bubble.blue.done": "{a} and {b} laughed it off! +5 min HARMONY BOOST (+20% sales/stock value at both workplaces), +1 Crystal & +45 XP!",
+  "bubble.blue.toast": "HARMONY BOOST active! +20% sales & stock value for 5 min!",
+  "bubble.blue.towertalk": "{a} and {b} shared tea and unlocked a 5-min Harmony Boost!",
+
+  "bubble.pink.title": "TOWER-WIDE CRUSH",
+  "bubble.pink.desc": "{a} has a sweet crush on {b}! How should they confess?",
+  "bubble.pink.sweet": "Sweet Note",
+  "bubble.pink.goofy": "Goofy Joke",
+  "bubble.pink.bold": "Bold Invite",
+  "bubble.pink.success_title": "IT'S A COUPLE!",
+  "bubble.pink.success_desc": "{a} and {b} blushed and became a Couple! TowerTalk & Mayor Cat's News Desk are buzzing!",
+  "bubble.pink.couple_toast": "{a} & {b} are now a Couple!",
+  "bubble.pink.move_together": "MOVE IN TOGETHER",
+  "bubble.pink.moved_done": "Living Together on F{floor}!",
+  "bubble.pink.moved_toast": "{a} & {b} moved in together on F{floor}!",
+  "bubble.pink.moved_swap_toast": "{a} & {b} moved in together! ({swapped} swapped apartments cleanly.)",
+  "bubble.pink.read_news": "READ NEWS FLASH",
+  "bubble.pink.news_headline": "Love in the lift! {a} and {b} just became Happy High-Rise's newest Couple!",
+  "bubble.pink.towertalk": "Sweet news! {a} and {b} just became a Couple!",
+  "bubble.pink.pal_title": "Still Best Pals!",
+  "bubble.pink.pal_desc": "{a} and {b} giggled and promised to grab snacks together soon. (+20 XP each, zero penalty!)",
 } as const;
 
 export type LocaleKey = keyof typeof en;

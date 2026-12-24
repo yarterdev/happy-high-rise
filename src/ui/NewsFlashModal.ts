@@ -8,6 +8,8 @@ export interface NewsFlashModalOptions {
   modalManager: ModalManager;
   /** Optional headline index (1..16) for deterministic previews/tests. */
   headlineIndex?: number;
+  /** Optional custom headline text (e.g., Step 13B Pink Crush couple announcement). */
+  customHeadline?: string;
   onClose?: () => void;
 }
 
@@ -50,7 +52,7 @@ function pickLiveHeadline(index?: number): {
  * Respects `settings.newsFlashEnabled` when triggered automatically.
  */
 export function openNewsFlashModal(options: NewsFlashModalOptions): boolean {
-  const { modalManager, headlineIndex, onClose } = options;
+  const { modalManager, headlineIndex, customHeadline, onClose } = options;
   const picked = pickLiveHeadline(headlineIndex);
   const audio = AudioManager.getInstance();
 
@@ -102,10 +104,12 @@ export function openNewsFlashModal(options: NewsFlashModalOptions): boolean {
   const renderCopy = () => {
     titleEl.textContent = t("news.title");
     bylineEl.textContent = t("news.byline");
-    headlineEl.textContent = t(picked.key, {
-      name: picked.name,
-      floor: picked.floor,
-    });
+    headlineEl.textContent =
+      customHeadline ??
+      t(picked.key, {
+        name: picked.name,
+        floor: picked.floor,
+      });
     skipBtn.textContent = t("news.skip");
   };
   renderCopy();
