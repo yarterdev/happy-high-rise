@@ -31,6 +31,7 @@ export interface OpenMainMenuOptions {
   modalManager: ModalManager;
   initialView?: MenuViewId;
   onPanToFloor?: (floorIndex: number) => void;
+  onPanToRooftop?: () => void;
   onOpenResidential?: (floorIndex: number) => void;
   onOpenCommercial?: (floorIndex: number) => void;
   onSpawnVip?: () => boolean;
@@ -72,6 +73,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     modalManager,
     initialView = "grid",
     onPanToFloor,
+    onPanToRooftop,
     onOpenResidential,
     onOpenCommercial,
     onSpawnVip,
@@ -571,10 +573,40 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     hint.textContent = t("menu.jump_hint");
     bodyEl.appendChild(hint);
 
-    const floors = [...gm.getState().floors].sort((a, b) => b.floorIndex - a.floorIndex);
     const list = document.createElement("div");
     list.className = "hhr-menu-list";
 
+    // Top Quick-Jump: Living Rooftop Terrace
+    const roofBtn = document.createElement("button");
+    roofBtn.type = "button";
+    roofBtn.className = "hhr-menu-row-btn";
+    roofBtn.dataset.jumpFloor = "rooftop";
+    const roofTag = document.createElement("span");
+    roofTag.className = "hhr-floor-num-tag";
+    roofTag.textContent = "RF";
+    const roofCopy = document.createElement("div");
+    roofCopy.className = "hhr-menu-card-copy";
+    const roofName = document.createElement("strong");
+    roofName.textContent = t("rooftop.title");
+    const roofMeta = document.createElement("small");
+    roofMeta.textContent = t("rooftop.jump_desc");
+    roofCopy.append(roofName, roofMeta);
+    const roofGo = document.createElement("span");
+    roofGo.className = "hhr-mini-btn is-amber";
+    roofGo.textContent = t("menu.jump_to_floor");
+    roofBtn.append(roofTag, roofCopy, roofGo);
+    roofBtn.addEventListener("click", () => {
+      AudioManager.getInstance().playTap();
+      if (onPanToRooftop) {
+        onPanToRooftop();
+      } else {
+        onPanToFloor?.(gm.getMaxFloorIndex() + 1);
+      }
+      modalManager.closeAll();
+    });
+    list.appendChild(roofBtn);
+
+    const floors = [...gm.getState().floors].sort((a, b) => b.floorIndex - a.floorIndex);
     for (const floor of floors) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -583,7 +615,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
 
       const tag = document.createElement("span");
       tag.className = "hhr-floor-num-tag";
-      tag.textContent = `F${floor.floorIndex}`;
+      tag.textContent = floor.floorIndex === 0 ? "L" : `F${floor.floorIndex}`;
 
       const copy = document.createElement("div");
       copy.className = "hhr-menu-card-copy";
@@ -593,11 +625,13 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
       meta.textContent =
         floor.constructionRemainingSec > 0
           ? t("menu.building_tag")
-          : floor.type === "cargo_bay"
-            ? t("hud.cargo_bay")
-            : floor.type === "lobby"
-              ? t("hud.arrivals")
-              : t(`cat.${floor.type}` as Parameters<typeof t>[0]);
+          : floor.floorIndex < -1
+            ? t("sublevel.jump_tag")
+            : floor.type === "cargo_bay"
+              ? t("hud.cargo_bay")
+              : floor.type === "lobby"
+                ? t("hud.arrivals")
+                : t(`cat.${floor.type}` as Parameters<typeof t>[0]);
       copy.append(nm, meta);
 
       const go = document.createElement("span");

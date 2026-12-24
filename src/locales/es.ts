@@ -484,4 +484,48 @@ export const es: Record<LocaleKey, string> = {
   "bubble.pink.towertalk": "¡Dulce noticia! ¡{a} y {b} ahora son Pareja!",
   "bubble.pink.pal_title": "¡Grandes Amigos!",
   "bubble.pink.pal_desc": "{a} y {b} se rieron y prometieron merendar pronto. (+20 XP cada uno, ¡sin penalización!)",
+
+  // Step 14: Living Rooftop Terrace & Downward Sub-Levels (v1.5)
+  "rooftop.badge": "TERRAZA",
+  "rooftop.title": "TERRAZA EN AZOTEA",
+  "rooftop.subtitle": "¡Mira el cielo vivo! Desbloquea mejoras con Cristales.",
+  "rooftop.strolling": "Paseando ahora: {names}",
+  "rooftop.jump_desc": "Terraza al aire libre y mejoras",
+  "rooftop.owned": "LISTO",
+  "rooftop.unlocked_toast": "¡{name} colocado en la Azotea!",
+
+  "rooftop.prop.lights.name": "Guirnalda de Luces",
+  "rooftop.prop.lights.desc": "+5% Monedas nocturnas en toda la torre",
+  "rooftop.prop.telescope.name": "Telescopio de Latón",
+  "rooftop.prop.telescope.desc": "+10% llegada de VIPs en Llegadas",
+  "rooftop.prop.fountain.name": "Fuente Koi",
+  "rooftop.prop.fountain.desc": "+15% XP de felicidad en bocados y eventos",
+  "rooftop.prop.greenhouse.name": "Invernadero",
+  "rooftop.prop.greenhouse.desc": "+10% capacidad de stock en pisos de Comida",
+
+  "sublevel.excavate_btn": "EXCAVAR SUBNIVEL",
+  "sublevel.jump_tag": "Subnivel subterráneo",
+  "sublevel.unlocked_toast": "¡Excavaste P{floor} {name}!",
+  "sublevel.unlocked_towertalk": "¡Se abrió P{floor} {name}! ¡Baja en el ascensor a verlo!",
+
+  "sublevel.subway.name": "ANDÉN DEL METRO",
+  "sublevel.subway.desc": "Cada 3 min envía 3 pasajeros con doble propina.",
+  "sublevel.subway.rush_toast": "¡HORA PICO! ¡Llegaron 3 viajeros del metro!",
+
+  "sublevel.hotspring.name": "AGUAS TERMALES",
+  "sublevel.hotspring.desc": "+10% Monedas por ánimo y Armonía periódica.",
+  "sublevel.hotspring.boost_toast": "¡Vapor termal! ¡Armonía de 5 min activa!",
+
+  "sublevel.jazz.name": "SÓTANO DE JAZZ",
+  "sublevel.jazz.desc": "+25% ventas en Hora Dorada y Noche con notas suaves.",
+
+  "sublevel.vault.name": "BÓVEDA PERDIDA",
+  "sublevel.vault.desc": "Cofre diario: 3-5 Cristales + objeto nuevo.",
+  "sublevel.vault_ready": "¡HOY!",
+  "sublevel.vault_claimed": "¡Cofre diario! +{crystals} Cristales ({bonus})",
+  "sublevel.vault_already": "Ya abriste el cofre de hoy — ¡vuelve mañana!",
+  "sublevel.vault_bonus_item": "¡objeto de bolsillo para {name}!",
+  "sublevel.vault_bonus_hat": "¡nuevo sombrero desbloqueado!",
+  "sublevel.vault_bonus_decor": "¡nueva decoración desbloqueada!",
+  "sublevel.vault_bonus_fallback": "todo obtenido — ¡5 Cristales extra!",
 };

@@ -1,7 +1,7 @@
 // Branding & Versioning
 export const GAME_TITLE = "Happy High-Rise";
 export const GAME_SHORT_TITLE = "High-Rise";
-export const APP_VERSION = "v1.1";
+export const APP_VERSION = "v1.5";
 
 // Persistence
 export const SAVE_STORAGE_KEY = "happy_high_rise_save_v1";

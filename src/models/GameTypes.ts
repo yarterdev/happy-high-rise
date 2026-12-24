@@ -251,7 +251,45 @@ export interface SaveState {
   towerTalk: TowerTalkPost[];
   unreadTowerTalkCount: number;
   snackPantry: Record<SnackId, number>;
+  rooftop: RooftopState;
+  subLevels: SubLevelState;
 }
+
+export type RooftopPropId =
+  | "roof_lights"
+  | "roof_telescope"
+  | "roof_koi_fountain"
+  | "roof_greenhouse";
+
+export type SubLevelId =
+  | "sub_subway"
+  | "sub_hotspring"
+  | "sub_jazz"
+  | "sub_vault";
+
+export interface RooftopState {
+  unlockedProps: RooftopPropId[];
+}
+
+export interface SubLevelState {
+  unlockedSubLevels: SubLevelId[];
+  vaultLastClaimDateStr: string | null;
+  hotSpringHarmonyUntilMs: number;
+}
+
+export const ALL_ROOFTOP_PROPS: readonly RooftopPropId[] = [
+  "roof_lights",
+  "roof_telescope",
+  "roof_koi_fountain",
+  "roof_greenhouse",
+] as const;
+
+export const ALL_SUBLEVELS: readonly SubLevelId[] = [
+  "sub_subway",
+  "sub_hotspring",
+  "sub_jazz",
+  "sub_vault",
+] as const;
 
 export const ALL_PERSONALITIES: readonly PersonalityId[] = [
   "cheerful",

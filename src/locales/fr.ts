@@ -484,4 +484,48 @@ export const fr: Record<LocaleKey, string> = {
   "bubble.pink.towertalk": "Douce nouvelle ! {a} et {b} forment un Couple !",
   "bubble.pink.pal_title": "Meilleurs Amis !",
   "bubble.pink.pal_desc": "{a} et {b} ont ri et promis un goûter très vite. (+20 XP chacun, zéro pénalité !)",
+
+  // Step 14: Living Rooftop Terrace & Downward Sub-Levels (v1.5)
+  "rooftop.badge": "TOIT",
+  "rooftop.title": "TERRASSE SUR LE TOIT",
+  "rooftop.subtitle": "Ciel vivant ! Débloquez des décors en Cristaux pour des bonus.",
+  "rooftop.strolling": "En balade : {names}",
+  "rooftop.jump_desc": "Terrasse ouverte & bonus Cristaux",
+  "rooftop.owned": "ACQUIS",
+  "rooftop.unlocked_toast": "{name} installé sur le Toit !",
+
+  "rooftop.prop.lights.name": "Guirlandes Lumineuses",
+  "rooftop.prop.lights.desc": "+5% Pièces la nuit dans toute la tour",
+  "rooftop.prop.telescope.name": "Télescope en Laiton",
+  "rooftop.prop.telescope.desc": "+10% de VIPs à l'accueil",
+  "rooftop.prop.fountain.name": "Fontaine à Koï",
+  "rooftop.prop.fountain.desc": "+15% XP de joie (goûters & événements)",
+  "rooftop.prop.greenhouse.name": "Serre du Toit",
+  "rooftop.prop.greenhouse.desc": "+10% capacité de stock aux étages Repas",
+
+  "sublevel.excavate_btn": "CREUSER SOUS-SOL",
+  "sublevel.jump_tag": "Sous-sol souterrain",
+  "sublevel.unlocked_toast": "E{floor} {name} creusé !",
+  "sublevel.unlocked_towertalk": "E{floor} {name} est ouvert ! Descendez avec l'ascenseur !",
+
+  "sublevel.subway.name": "QUAI DU MÉTRO",
+  "sublevel.subway.desc": "Toutes les 3 min, 3 passagers à double pourboire !",
+  "sublevel.subway.rush_toast": "HEURE DE POINTE ! 3 voyageurs du métro sont arrivés !",
+
+  "sublevel.hotspring.name": "SOURCES CHAUDES",
+  "sublevel.hotspring.desc": "+10% Pièces de moral & Harmonie périodique !",
+  "sublevel.hotspring.boost_toast": "Vapeur thermale ! Harmonie de 5 min active !",
+
+  "sublevel.jazz.name": "CAVE DE JAZZ",
+  "sublevel.jazz.desc": "+25% ventes à l'Heure Dorée et la Nuit !",
+
+  "sublevel.vault.name": "COFFRE DES OBJETS",
+  "sublevel.vault.desc": "Trésor du jour : 3-5 Cristaux + objet inédit !",
+  "sublevel.vault_ready": "JOUR !",
+  "sublevel.vault_claimed": "Coffre ! +{crystals} Cristaux ({bonus})",
+  "sublevel.vault_already": "Coffre du jour déjà ouvert — à demain !",
+  "sublevel.vault_bonus_item": "objet de poche offert à {name} !",
+  "sublevel.vault_bonus_hat": "nouveau chapeau débloqué !",
+  "sublevel.vault_bonus_decor": "nouvelle déco débloquée !",
+  "sublevel.vault_bonus_fallback": "tout acquis — 5 Cristaux bonus !",
 };

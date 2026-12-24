@@ -17,10 +17,12 @@ import {
   type NeighborData,
   type PocketItemId,
   type ProblemBubbleData,
+  type RooftopPropId,
   type SaveState,
   type SeekEventTheme,
   type SnackId,
   type SpeciesId,
+  type SubLevelId,
   type TowerTalkPost,
   type UserSettings,
 } from "../models/GameTypes";
@@ -41,6 +43,12 @@ import {
   xpForNextHappinessLevel,
   type FeedSnackOutcome,
 } from "./SocialSystem";
+import {
+  getLocalDateStr,
+  getNextSubLevelSpec,
+  getRooftopPropSpec,
+  HOTSPRING_HARMONY_DURATION_MS,
+} from "./SubLevelSystem";
 import {
   getFloorSalesMultiplier,
   getFloorStockValueMultiplier,
@@ -303,6 +311,12 @@ export function createStarterState(): SaveState {
     towerTalk: [welcomePost],
     unreadTowerTalkCount: 1,
     snackPantry: createEmptySnackPantry(),
+    rooftop: { unlockedProps: [] },
+    subLevels: {
+      unlockedSubLevels: [],
+      vaultLastClaimDateStr: null,
+      hotSpringHarmonyUntilMs: 0,
+    },
   };
 }
 
@@ -619,6 +633,7 @@ export class GameManager {
       }
       floorRate *= getFloorSalesMultiplier(this.state.floors, floor.floorIndex);
       floorRate *= getFloorStockValueMultiplier(this.state.floors, floor.floorIndex);
+      floorRate *= this.getWorldSalesMultiplier();
       if (floorRate > 0) {
         total = total.add(BigNumber.fromNumber(floorRate));
       }
@@ -773,12 +788,13 @@ export class GameManager {
       }
       spriteKey = preset.sprite;
       const mult = 1 + builtCount * 0.12;
+      const foodCapMult = category === "food" ? this.getRooftopFoodCapMultiplier() : 1.0;
       stockTiers = [1, 2, 3].map((t) => ({
         tier: t as 1 | 2 | 3,
         name: preset.tiers[t - 1],
         restockCost: Math.round((t === 1 ? 45 : t === 2 ? 110 : 240) * mult),
         unitValue: Math.round((t === 1 ? 2 : t === 2 ? 4 : 7) * mult),
-        maxQuantity: t === 1 ? 120 : t === 2 ? 180 : 240,
+        maxQuantity: Math.round((t === 1 ? 120 : t === 2 ? 180 : 240) * foodCapMult),
         currentQuantity: 0,
         restockDurationSec: t === 1 ? 12 : t === 2 ? 25 : 45,
         restockRemainingSec: 0,
@@ -1412,6 +1428,7 @@ export class GameManager {
     const synergyFactor =
       getFloorSalesMultiplier(this.state.floors, floor.floorIndex) *
       getFloorStockValueMultiplier(this.state.floors, floor.floorIndex);
+    const worldFactor = this.getWorldSalesMultiplier();
 
     const coinsEarned = Math.max(
       1,
@@ -1425,7 +1442,8 @@ export class GameManager {
           coupleFactor *
           levelFactor *
           weatherFactor *
-          synergyFactor,
+          synergyFactor *
+          worldFactor,
       ),
     );
     this.addCoins(coinsEarned);
@@ -1473,6 +1491,7 @@ export class GameManager {
           const harmonyFactor = this.isFloorHarmonyBoostActive(floor.floorIndex) ? 1.2 : 1.0;
           const coupleFactor = floor.coupleBonusActive ? 1.25 : 1.0;
           const levelFactor = 1 + (floor.level - 1) * 0.2;
+          const worldFactor = this.getWorldSalesMultiplier();
           const qty = best.currentQuantity;
           const coinsEarned = Math.max(
             10,
@@ -1485,7 +1504,8 @@ export class GameManager {
                 favoriteFactor *
                 harmonyFactor *
                 coupleFactor *
-                levelFactor,
+                levelFactor *
+                worldFactor,
             ),
           );
           best.currentQuantity = 0;
@@ -2196,7 +2216,7 @@ export class GameManager {
     if (count <= 0) return null;
 
     this.state.snackPantry[snackId] = count - 1;
-    const outcome = applySnackFeeding(neighbor, snackId);
+    const outcome = applySnackFeeding(neighbor, snackId, this.getRooftopHappinessXpMultiplier());
 
     // Post TowerTalk highlight when discovering / serving their All-Time Favorite snack!
     if (outcome.tier === "favorite") {
@@ -2246,9 +2266,12 @@ export class GameManager {
   // --- Step 13B: Pure-Reward Apartment Problem Bubbles (NO naptime dreams, ZERO penalties) ---
 
   public isFloorHarmonyBoostActive(floorIndex: number): boolean {
+    const now = Date.now();
+    if ((this.state.subLevels?.hotSpringHarmonyUntilMs ?? 0) > now) {
+      return true;
+    }
     const floor = this.getFloor(floorIndex);
     if (!floor) return false;
-    const now = Date.now();
     return floor.workerIds.some((id) => {
       if (!id) return false;
       const w = this.getNeighbor(id);
@@ -2279,7 +2302,8 @@ export class GameManager {
     let levelsGained = 0;
     const giftedItems: PocketItemId[] = [];
     if (neighbor.happinessLevel < HAPPINESS_MAX_LEVEL) {
-      neighbor.happinessXp += Math.max(0, Math.floor(amount));
+      const scaled = Math.max(0, Math.round(amount * this.getRooftopHappinessXpMultiplier()));
+      neighbor.happinessXp += scaled;
       while (
         neighbor.happinessLevel < HAPPINESS_MAX_LEVEL &&
         neighbor.happinessXp >= xpForNextHappinessLevel(neighbor.happinessLevel)
@@ -2650,6 +2674,207 @@ export class GameManager {
       floorIndex: homeA.floorIndex,
       swappedName: swapTarget?.name,
     };
+  }
+
+  // --- Step 14: Living Rooftop Terrace & Downward Sub-Levels ---
+
+  public hasRooftopProp(propId: RooftopPropId): boolean {
+    return Boolean(this.state.rooftop?.unlockedProps?.includes(propId));
+  }
+
+  public getRooftopFoodCapMultiplier(): number {
+    return this.hasRooftopProp("roof_greenhouse") ? 1.1 : 1.0;
+  }
+
+  public getRooftopVipRateMultiplier(): number {
+    return this.hasRooftopProp("roof_telescope") ? 1.1 : 1.0;
+  }
+
+  public getRooftopHappinessXpMultiplier(): number {
+    return this.hasRooftopProp("roof_koi_fountain") ? 1.15 : 1.0;
+  }
+
+  public unlockRooftopProp(propId: RooftopPropId): boolean {
+    if (!this.state.rooftop) {
+      this.state.rooftop = { unlockedProps: [] };
+    }
+    if (this.state.rooftop.unlockedProps.includes(propId)) return false;
+    const spec = getRooftopPropSpec(propId);
+    if (!this.spendCrystals(spec.costCrystals)) return false;
+
+    this.state.rooftop.unlockedProps.push(propId);
+    // Rooftop Greenhouse immediately lifts existing Food stock caps by +10%
+    if (propId === "roof_greenhouse") {
+      for (const floor of this.state.floors) {
+        if (floor.type !== "food") continue;
+        for (const tier of floor.stockTiers) {
+          tier.maxQuantity = Math.round(tier.maxQuantity * 1.1);
+        }
+      }
+    }
+
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public hasSubLevel(subId: SubLevelId): boolean {
+    return Boolean(this.state.subLevels?.unlockedSubLevels?.includes(subId));
+  }
+
+  public getNextExcavateSubLevel() {
+    const unlocked = this.state.subLevels?.unlockedSubLevels ?? [];
+    return getNextSubLevelSpec(unlocked);
+  }
+
+  public excavateNextSubLevel(): FloorData | null {
+    if (!this.state.subLevels) {
+      this.state.subLevels = {
+        unlockedSubLevels: [],
+        vaultLastClaimDateStr: null,
+        hotSpringHarmonyUntilMs: 0,
+      };
+    }
+    const spec = getNextSubLevelSpec(this.state.subLevels.unlockedSubLevels);
+    if (!spec) return null;
+    if (!this.spendCoins(spec.costCoins)) return null;
+
+    this.state.subLevels.unlockedSubLevels.push(spec.id);
+    const existing = this.state.floors.find((f) => f.floorIndex === spec.floorIndex);
+    let floor: FloorData;
+    if (existing) {
+      floor = existing;
+    } else {
+      floor = {
+        id: spec.id,
+        floorIndex: spec.floorIndex,
+        type: "cargo_bay",
+        name: spec.name,
+        spriteKey: spec.spriteKey,
+        residentIds: [],
+        workerIds: [null, null, null],
+        decor: { wall: null, floor: null, accent: null },
+        stockTiers: [],
+        constructionRemainingSec: 0,
+        constructionTotalSec: 0,
+        hasManager: false,
+        autoStockEnabled: false,
+        level: 1,
+        coupleBonusActive: false,
+      };
+      this.state.floors.push(floor);
+      this.state.floors.sort((a, b) => a.floorIndex - b.floorIndex);
+    }
+
+    this.addTowerTalkPost({
+      id: `post_sub_${spec.id}_${Date.now()}`,
+      authorName: "Mayor Cat",
+      authorSpecies: "mayor_cat",
+      textKey: "sublevel.unlocked_towertalk",
+      params: { name: spec.name, floor: spec.floorIndex },
+      timestampMs: Date.now(),
+      read: false,
+      floorIndex: spec.floorIndex,
+    });
+
+    this.emit("floorAdded", floor);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return floor;
+  }
+
+  public triggerHotSpringHarmonyBoost(): void {
+    if (!this.hasSubLevel("sub_hotspring")) return;
+    if (!this.state.subLevels) return;
+    this.state.subLevels.hotSpringHarmonyUntilMs = Date.now() + HOTSPRING_HARMONY_DURATION_MS;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+  }
+
+  /**
+   * Combined global sales multiplier from Step 14 Rooftop & Sub-Levels:
+   * - String Lights (rooftop): +5% Coins at Night
+   * - Geothermal Hot Spring (F-3): +10% tower morale Coins
+   * - Underground Jazz Cellar (F-4): +25% Golden Hour / Night sales
+   */
+  public getWorldSalesMultiplier(): number {
+    let mult = 1.0;
+    const sky = SkyWeatherSystem.getInstance().getSkyPhase();
+    if (this.hasRooftopProp("roof_lights") && sky === "night") {
+      mult *= 1.05;
+    }
+    if (this.hasSubLevel("sub_hotspring")) {
+      mult *= 1.1;
+    }
+    if (this.hasSubLevel("sub_jazz") && (sky === "golden" || sky === "night")) {
+      mult *= 1.25;
+    }
+    return mult;
+  }
+
+  public canClaimVaultDaily(todayStr = getLocalDateStr()): boolean {
+    if (!this.hasSubLevel("sub_vault")) return false;
+    return this.state.subLevels.vaultLastClaimDateStr !== todayStr;
+  }
+
+  /**
+   * Floor -5 Lost & Found Vault daily YYYY-MM-DD cache:
+   * Awards 3–5 Crystals + an unowned Pocket Item, Hat, or Decor.
+   * Falls back strictly to 5 Crystals if all cosmetics & pocket items are owned.
+   */
+  public claimVaultDaily(todayStr = getLocalDateStr()): {
+    crystals: number;
+    bonusKind: "pocket_item" | "hat" | "decor" | "fallback";
+    bonusId?: string;
+    neighborName?: string;
+  } | null {
+    if (!this.canClaimVaultDaily(todayStr)) return null;
+    this.state.subLevels.vaultLastClaimDateStr = todayStr;
+
+    const unownedHats = ALL_HATS.filter(
+      (h) => h !== "none" && !this.state.unlockedHats.includes(h),
+    );
+    const unownedDecor = ALL_DECOR.filter((d) => !this.state.unlockedDecor.includes(d));
+    const pocketCandidate = this.state.neighbors.find((n) => n.pocketItems.length < 5);
+
+    const pool: Array<"pocket_item" | "hat" | "decor"> = [];
+    if (pocketCandidate) pool.push("pocket_item");
+    if (unownedHats.length > 0) pool.push("hat");
+    if (unownedDecor.length > 0) pool.push("decor");
+
+    let crystals = 3 + Math.floor(Math.random() * 3); // 3..5
+    let bonusKind: "pocket_item" | "hat" | "decor" | "fallback" = "fallback";
+    let bonusId: string | undefined;
+    let neighborName: string | undefined;
+
+    if (pool.length === 0) {
+      crystals = 5; // Exact fallback when all cosmetics & pocket items are owned
+    } else {
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      if (chosen === "pocket_item" && pocketCandidate) {
+        const item = grantNextPocketItem(pocketCandidate);
+        if (item) {
+          bonusKind = "pocket_item";
+          bonusId = item;
+          neighborName = pocketCandidate.name;
+        }
+      } else if (chosen === "hat" && unownedHats.length > 0) {
+        const hat = unownedHats[Math.floor(Math.random() * unownedHats.length)];
+        this.state.unlockedHats.push(hat);
+        bonusKind = "hat";
+        bonusId = hat;
+      } else if (chosen === "decor" && unownedDecor.length > 0) {
+        const decor = unownedDecor[Math.floor(Math.random() * unownedDecor.length)];
+        this.state.unlockedDecor.push(decor);
+        bonusKind = "decor";
+        bonusId = decor;
+      }
+    }
+
+    this.addCrystals(crystals);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return { crystals, bonusKind, bonusId, neighborName };
   }
 }
 

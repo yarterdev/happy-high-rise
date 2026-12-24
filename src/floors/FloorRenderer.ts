@@ -12,6 +12,7 @@ import {
 import type { AssetLoader } from "../engine/AssetLoader";
 import type { FloorData, FloorType } from "../models/GameTypes";
 import { t } from "../systems/I18n";
+import { getSubLevelByFloorIndex } from "../systems/SubLevelSystem";
 import { CommercialFloor } from "./CommercialFloor";
 import { ResidentialFloor } from "./ResidentialFloor";
 
@@ -58,7 +59,7 @@ export class FloorRenderer {
     // Tileable 36x68px left elevator shaft at exact x = 0
     this.assets.drawSprite(ctx, "shaft_segment", 0, sy, SHAFT_WIDTH, FLOOR_HEIGHT);
 
-    if (showFloorBadge && floorIndex >= 0) {
+    if (showFloorBadge) {
       const label = floorIndex === 0 ? "L" : String(floorIndex);
       const badgeW = label.length >= 2 ? 16 : 12;
       const badgeH = 10;
@@ -67,7 +68,7 @@ export class FloorRenderer {
       const by = Math.round(sy + 2);
       ctx.fillStyle = PALETTE.inkOutline;
       ctx.fillRect(bx, by, badgeW, badgeH);
-      ctx.fillStyle = "#2b3248";
+      ctx.fillStyle = floorIndex < 0 ? "#3c2f26" : "#2b3248";
       ctx.fillRect(bx + 1, by + 1, badgeW - 2, badgeH - 2);
       this.assets.drawPixelText(ctx, label, bx + badgeW / 2, by + badgeH / 2, "#fff6e5", {
         align: "center",
@@ -87,7 +88,8 @@ export class FloorRenderer {
     if (!this.isVisible(sy)) return;
 
     const fx = SHAFT_WIDTH; // exact x = 36 (zero gap next to 36px shaft)
-    const headerColor = getFloorHeaderColor(floor.type);
+    const subSpec = floor.floorIndex < -1 ? getSubLevelByFloorIndex(floor.floorIndex) : undefined;
+    const headerColor = subSpec ? subSpec.headerColor : getFloorHeaderColor(floor.type);
     const roomY = sy + HEADER_HEIGHT;
 
     const isCommercial =
@@ -131,7 +133,11 @@ export class FloorRenderer {
       ctx.fillStyle = PALETTE.inkOutline;
       ctx.fillRect(fx, sy + HEADER_HEIGHT - 1, FLOOR_WIDTH, 1);
 
-      const displayName = floor.type === "lobby" ? t("hud.arrivals") : t("hud.cargo_bay");
+      const displayName = subSpec
+        ? t(subSpec.nameKey as Parameters<typeof t>[0])
+        : floor.type === "lobby"
+          ? t("hud.arrivals")
+          : t("hud.cargo_bay");
       this.assets.drawPixelText(ctx, displayName, fx + FLOOR_WIDTH / 2, sy + 6, "#fff6e5", {
         align: "center",
         baseline: "middle",

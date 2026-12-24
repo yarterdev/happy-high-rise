@@ -482,6 +482,50 @@ export const en = {
   "bubble.pink.towertalk": "Sweet news! {a} and {b} just became a Couple!",
   "bubble.pink.pal_title": "Still Best Pals!",
   "bubble.pink.pal_desc": "{a} and {b} giggled and promised to grab snacks together soon. (+20 XP each, zero penalty!)",
+
+  // Step 14: Living Rooftop Terrace & Downward Sub-Levels (v1.5)
+  "rooftop.badge": "ROOFTOP",
+  "rooftop.title": "ROOFTOP TERRACE",
+  "rooftop.subtitle": "Cozy sky deck! Unlock props with Crystals for permanent boosts.",
+  "rooftop.strolling": "Strolling now: {names}",
+  "rooftop.jump_desc": "Open-air terrace & Crystal props",
+  "rooftop.owned": "OWNED",
+  "rooftop.unlocked_toast": "Unlocked {name} on the Rooftop!",
+
+  "rooftop.prop.lights.name": "String Lights",
+  "rooftop.prop.lights.desc": "+5% Night Coin earnings across your tower",
+  "rooftop.prop.telescope.name": "Brass Telescope",
+  "rooftop.prop.telescope.desc": "+10% VIP arrival rate at Arrivals",
+  "rooftop.prop.fountain.name": "Koi Fountain",
+  "rooftop.prop.fountain.desc": "+15% Happiness XP from treats & events",
+  "rooftop.prop.greenhouse.name": "Rooftop Greenhouse",
+  "rooftop.prop.greenhouse.desc": "+10% Food floor stock capacity",
+
+  "sublevel.excavate_btn": "EXCAVATE SUB-LEVEL",
+  "sublevel.jump_tag": "Underground Sub-Level",
+  "sublevel.unlocked_toast": "Excavated F{floor} {name}!",
+  "sublevel.unlocked_towertalk": "Crew broke ground on F{floor} {name}! Take the lift downstairs to peek!",
+
+  "sublevel.subway.name": "SUBWAY PLATFORM",
+  "sublevel.subway.desc": "Every 3 min sends 3 high-tipping Rush Hour passengers!",
+  "sublevel.subway.rush_toast": "RUSH HOUR! 3 high-tipping subway riders arrived!",
+
+  "sublevel.hotspring.name": "HOT SPRING",
+  "sublevel.hotspring.desc": "+10% tower morale Coins & periodic Harmony Boost!",
+  "sublevel.hotspring.boost_toast": "Hot Spring steam! 5-min Harmony Boost active!",
+
+  "sublevel.jazz.name": "JAZZ CELLAR",
+  "sublevel.jazz.desc": "+25% Golden Hour & Night sales with smooth notes!",
+
+  "sublevel.vault.name": "LOST & FOUND VAULT",
+  "sublevel.vault.desc": "Daily cache: 3-5 Crystals + unowned item!",
+  "sublevel.vault_ready": "DAILY!",
+  "sublevel.vault_claimed": "Vault cache! +{crystals} Crystals ({bonus})",
+  "sublevel.vault_already": "Today's Vault cache is claimed — check back tomorrow!",
+  "sublevel.vault_bonus_item": "gifted Pocket Item to {name}!",
+  "sublevel.vault_bonus_hat": "unlocked a new Hat!",
+  "sublevel.vault_bonus_decor": "unlocked a new Decor item!",
+  "sublevel.vault_bonus_fallback": "all items owned — bonus 5 Crystals!",
 } as const;
 
 export type LocaleKey = keyof typeof en;

@@ -47,11 +47,18 @@ import type { ModalManager } from "../ui/ModalManager";
 import { openMoveLevelModal } from "../ui/MoveLevelModal";
 import { openNewsFlashModal } from "../ui/NewsFlashModal";
 import { openProblemBubbleModal } from "../ui/ProblemBubbleModal";
+import {
+  HOTSPRING_HARMONY_INTERVAL_SEC,
+  SUBWAY_RUSH_INTERVAL_SEC,
+  SUBWAY_RUSH_WAVE_COUNT,
+} from "../systems/SubLevelSystem";
 import { openResidentialInspectModal } from "../ui/ResidentialInspectModal";
+import { openRooftopModal } from "../ui/RooftopModal";
 import { openStoreSubMenu } from "../ui/StoreSubMenu";
 import { TutorialOverlay } from "../ui/TutorialOverlay";
 import { openVipChoiceModal, openVipDropConfirmModal } from "../ui/VipChoiceModal";
 import { ElevatorSystem, MAX_VIP_QUEUE_SIZE } from "./ElevatorSystem";
+import { RooftopView } from "./RooftopView";
 
 interface Rect {
   x: number;
@@ -91,6 +98,7 @@ export class TowerView {
   private readonly modalManager: ModalManager;
   private readonly floorRenderer: FloorRenderer;
   private readonly elevatorSystem: ElevatorSystem;
+  private readonly rooftopView: RooftopView;
   private readonly hud: HUDRenderer;
   private readonly tutorial: TutorialOverlay;
   private readonly npcEntities = new Map<string, NPCEntity>();
@@ -106,6 +114,9 @@ export class TowerView {
   private bountyPulseSec = 0;
   private problemBubbleTimerSec = 60 + Math.random() * 60; // Step 13B: 60-120s (max 2 active, zero penalty)
   private bubblePulseSec = 0;
+  private subwayRushTimerSec = SUBWAY_RUSH_INTERVAL_SEC;
+  private hotSpringTimerSec = HOTSPRING_HARMONY_INTERVAL_SEC;
+  private subAmbientSec = 0;
 
   private flashFloorIndex: number | null = null;
   private flashTimerSec = 0;
@@ -119,8 +130,7 @@ export class TowerView {
   private newsMilestonePending = false;
   private lastBuiltMilestone = 0;
 
-  // Dynamic rect for floating ADD LEVEL button (matching top-center slot)
-  private readonly addLevelRect: Rect = { x: 56, y: TOP_HUD_HEIGHT + 6, w: 140, h: 30 };
+  // World-space floating ADD LEVEL button sits above the Living Rooftop Terrace (see getAddLevelButtonRect)
 
   constructor(
     assets: AssetLoader,
@@ -133,6 +143,7 @@ export class TowerView {
     this.input = input;
     this.modalManager = modalManager;
     this.floorRenderer = new FloorRenderer(assets);
+    this.rooftopView = new RooftopView(assets);
 
     this.elevatorSystem = new ElevatorSystem({
       assets,
@@ -219,6 +230,7 @@ export class TowerView {
         openMainMenuGrid({
           modalManager: this.modalManager,
           onPanToFloor: (fi) => this.camera.panToFloor(fi),
+          onPanToRooftop: () => this.camera.panToRooftop(),
           onOpenResidential: (fi) => this.openResidentialModal(fi),
           onOpenCommercial: (fi) => this.openCommercialModal(fi),
           onSpawnVip: () => {
@@ -384,15 +396,56 @@ export class TowerView {
     // Z-order layer: Floating World Buttons (above Floor Interiors)
     this.cleanups.push(
       this.input.registerHitLayer("world_button", (pt) => {
-        if (pointInRect(pt, this.addLevelRect)) {
+        if (pointInRect(pt, this.getAddLevelButtonRect())) {
           AudioManager.getInstance().playTap();
           AudioManager.getInstance().haptic(10);
           this.openBuildModal();
           return true;
         }
 
+        // Step 14: Living Rooftop Terrace tap -> open RooftopModal
+        const gmTop = GameManager.getInstance();
+        const roofTopSy = this.camera.worldToScreenY(
+          Camera.getFloorTopWorldY(gmTop.getMaxFloorIndex() + 1),
+        );
+        if (this.rooftopView.hitTest(pt, roofTopSy)) {
+          AudioManager.getInstance().playTap();
+          AudioManager.getInstance().haptic(10);
+          openRooftopModal({
+            modalManager: this.modalManager,
+            strollerNames: this.rooftopView.getStrollerNames(),
+            onToast: (msg) => this.showToast(msg),
+          });
+          return true;
+        }
+
+        // Step 14: EXCAVATE SUB-LEVEL plaque below getMinFloorIndex()
+        const nextSub = gmTop.getNextExcavateSubLevel();
+        if (nextSub) {
+          const excRect = this.getExcavateButtonRect(gmTop.getMinFloorIndex());
+          if (pointInRect(pt, excRect)) {
+            const unlocked = gmTop.excavateNextSubLevel();
+            if (unlocked) {
+              AudioManager.getInstance().playPerfect();
+              AudioManager.getInstance().haptic(18);
+              this.camera.shake(3, 0.24);
+              this.camera.panToFloor(unlocked.floorIndex);
+              this.showToast(
+                t("sublevel.unlocked_toast", {
+                  floor: unlocked.floorIndex,
+                  name: unlocked.name,
+                }),
+              );
+            } else {
+              AudioManager.getInstance().playError();
+              this.showToast(t("res.not_enough_coins", { cost: nextSub.costCoins }));
+            }
+            return true;
+          }
+        }
+
         // Step 13B: Check floating 12x12 bobbing Problem Bubbles above Residential headers
-        const gm = GameManager.getInstance();
+        const gm = gmTop;
         const activeBubbles = gm.getActiveProblemBubbles();
         const perFloorCount = new Map<number, number>();
         const reducedMotion = gm.getState().settings.reducedMotion;
@@ -517,6 +570,41 @@ export class TowerView {
         AudioManager.getInstance().playTap();
         this.flashFloorIndex = floor.floorIndex;
         this.flashTimerSec = 0.22;
+
+        if (floor.floorIndex === -5) {
+          const claim = gm.claimVaultDaily();
+          if (claim) {
+            AudioManager.getInstance().playPerfect();
+            AudioManager.getInstance().haptic(18);
+            const bonusText =
+              claim.bonusKind === "pocket_item"
+                ? t("sublevel.vault_bonus_item", { name: claim.neighborName ?? "" })
+                : claim.bonusKind === "hat"
+                  ? t("sublevel.vault_bonus_hat")
+                  : claim.bonusKind === "decor"
+                    ? t("sublevel.vault_bonus_decor")
+                    : t("sublevel.vault_bonus_fallback");
+            this.showToast(
+              t("sublevel.vault_claimed", {
+                crystals: claim.crystals,
+                bonus: bonusText,
+              }),
+            );
+          } else {
+            this.showToast(t("sublevel.vault_already"));
+          }
+          return true;
+        }
+        if (floor.floorIndex < -1) {
+          const key =
+            floor.floorIndex === -2
+              ? "sublevel.subway.desc"
+              : floor.floorIndex === -3
+                ? "sublevel.hotspring.desc"
+                : "sublevel.jazz.desc";
+          this.showToast(`${floor.name}: ${t(key as Parameters<typeof t>[0])}`);
+          return true;
+        }
 
         if (floor.type === "residential" && floor.constructionRemainingSec <= 0) {
           this.openResidentialModal(floor.floorIndex);
@@ -943,6 +1031,28 @@ export class TowerView {
     if (!this.camera.isPaused()) {
       this.elevatorSystem.update(dtSec);
     }
+
+    // Step 14: Living Rooftop strollers & downward sub-level periodic perks
+    this.subAmbientSec += dtSec;
+    this.rooftopView.update(dtSec);
+
+    if (gm.hasSubLevel("sub_subway")) {
+      this.subwayRushTimerSec -= dtSec;
+      if (this.subwayRushTimerSec <= 0) {
+        this.elevatorSystem.spawnRushWave(SUBWAY_RUSH_WAVE_COUNT);
+        this.showToast(t("sublevel.subway.rush_toast"));
+        this.subwayRushTimerSec = SUBWAY_RUSH_INTERVAL_SEC;
+      }
+    }
+
+    if (gm.hasSubLevel("sub_hotspring")) {
+      this.hotSpringTimerSec -= dtSec;
+      if (this.hotSpringTimerSec <= 0) {
+        gm.triggerHotSpringHarmonyBoost();
+        this.showToast(t("sublevel.hotspring.boost_toast"));
+        this.hotSpringTimerSec = HOTSPRING_HARMONY_INTERVAL_SEC;
+      }
+    }
   }
 
   public render(ctx: CanvasRenderingContext2D): void {
@@ -960,9 +1070,9 @@ export class TowerView {
       ctx.translate(shake.x, shake.y);
     }
 
-    // 1. Live local-clock skybox behind tower AND visible through transparent apartment windows
+    // 1. Live local-clock skybox behind tower AND visible through transparent apartment windows & Rooftop sky
     const groundScreenY = this.camera.worldToScreenY(68);
-    const roofWorldY = Camera.getFloorTopWorldY(maxFloor);
+    const roofWorldY = Camera.getFloorTopWorldY(maxFloor + 1);
     const roofScreenY = this.camera.worldToScreenY(roofWorldY);
     SkyWeatherSystem.getInstance().renderSkyBackdrop(ctx, groundScreenY, roofScreenY, reducedMotion);
 
@@ -972,21 +1082,25 @@ export class TowerView {
       ctx.fillRect(0, Math.max(0, groundScreenY), VIEWPORT_W, VIEWPORT_H);
     }
 
-    // 2. Render left 36px tileable elevator shaft covering all floors + ADD LEVEL headroom
-    for (let idx = minFloor; idx <= maxFloor + 1; idx++) {
+    // 2. Render left 36px tileable elevator shaft covering all sub-levels (-5..maxFloor+2)
+    for (let idx = minFloor; idx <= maxFloor + 2; idx++) {
       const sy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(idx));
       this.floorRenderer.renderShaftSegment(ctx, idx, sy, idx <= maxFloor);
     }
 
-    // 3. Render roof cornice cap above the highest built floor
-    if (roofScreenY > -12 && roofScreenY < VIEWPORT_H + 12) {
+    // 3. Render roof cornice cap below the Living Rooftop Terrace
+    const corniceSy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(maxFloor));
+    if (corniceSy > -12 && corniceSy < VIEWPORT_H + 12) {
       ctx.fillStyle = PALETTE.inkOutline;
-      ctx.fillRect(SHAFT_WIDTH, roofScreenY - 4, 180, 4);
+      ctx.fillRect(SHAFT_WIDTH, corniceSy - 4, 180, 4);
       ctx.fillStyle = "#4c4257";
-      ctx.fillRect(SHAFT_WIDTH, roofScreenY - 3, 180, 2);
+      ctx.fillRect(SHAFT_WIDTH, corniceSy - 3, 180, 2);
       ctx.fillStyle = "#746a7d";
-      ctx.fillRect(SHAFT_WIDTH, roofScreenY - 3, 180, 1);
+      ctx.fillRect(SHAFT_WIDTH, corniceSy - 3, 180, 1);
     }
+
+    // 3b. Step 14 Living Rooftop Terrace permanently mounted above getMaxFloorIndex()
+    this.rooftopView.render(ctx, roofScreenY, reducedMotion, !this.hud.isPhotoMode());
 
     // 4. Render all visible floors (zero gap at x = 36, culled outside [-68, 384+68])
     const synergyLinks = getActiveSynergyLinks(state.floors);
@@ -1087,8 +1201,10 @@ export class TowerView {
     const photoActive = this.hud.isPhotoMode();
     this.lastRenderCtx = ctx;
 
-    // 7. Floating Gold ADD LEVEL Button (pinned at top-center like 5888.png)
+    // 7. Floating Gold ADD LEVEL Button & EXCAVATE SUB-LEVEL plaque
     if (!photoActive) {
+      this.renderSubLevelAmbience(ctx, allVisibleFloors, reducedMotion);
+      this.renderExcavateButton(ctx, minFloor);
       this.renderAddLevelButton(ctx, gm.getBuiltFloorCount());
     }
 
@@ -1174,8 +1290,20 @@ export class TowerView {
     }
   }
 
+  private getAddLevelButtonRect(): Rect {
+    const maxFloor = GameManager.getInstance().getMaxFloorIndex();
+    const roofTopSy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(maxFloor + 1));
+    return {
+      x: SHAFT_WIDTH + Math.round((FLOOR_WIDTH - 140) / 2),
+      y: Math.round(roofTopSy - 34),
+      w: 140,
+      h: 30,
+    };
+  }
+
   private renderAddLevelButton(ctx: CanvasRenderingContext2D, builtFloorCount: number): void {
-    const r = this.addLevelRect;
+    const r = this.getAddLevelButtonRect();
+    if (r.y + r.h < 0 || r.y > VIEWPORT_H) return;
     const costStr = BigNumber.floorCost(builtFloorCount).toFormattedString();
 
     drawParchmentPanel(ctx, r.x, r.y, r.w, r.h, "honey");
@@ -1197,6 +1325,95 @@ export class TowerView {
     this.assets.drawPixelText(ctx, costStr, r.x + 44, r.y + 21, COZY_PALETTE.espressoInk, {
       baseline: "middle",
     });
+  }
+
+  private getExcavateButtonRect(minFloor: number): Rect {
+    const sy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(minFloor - 1));
+    return {
+      x: SHAFT_WIDTH + 12,
+      y: Math.round(sy + 7),
+      w: FLOOR_WIDTH - 24,
+      h: 32,
+    };
+  }
+
+  private renderExcavateButton(ctx: CanvasRenderingContext2D, minFloor: number): void {
+    const gm = GameManager.getInstance();
+    const nextSub = gm.getNextExcavateSubLevel();
+    if (!nextSub) return;
+
+    const r = this.getExcavateButtonRect(minFloor);
+    if (r.y + r.h < 0 || r.y > VIEWPORT_H) return;
+
+    drawParchmentPanel(ctx, r.x, r.y, r.w, r.h, "oak");
+    this.assets.drawSprite(ctx, "hammer", r.x + 8, r.y + 10, 12, 12);
+    this.assets.drawPixelText(
+      ctx,
+      t("sublevel.excavate_btn"),
+      r.x + 24,
+      r.y + 6,
+      COZY_PALETTE.walnutWood,
+      { maxWidth: r.w - 30 },
+    );
+    this.assets.drawSprite(ctx, "coin", r.x + 24, r.y + 16, 12, 12);
+    this.assets.drawPixelText(
+      ctx,
+      `${BigNumber.fromNumber(nextSub.costCoins).toFormattedString()} · F${nextSub.floorIndex}`,
+      r.x + 39,
+      r.y + 22,
+      COZY_PALETTE.espressoInk,
+      { baseline: "middle", maxWidth: r.w - 44 },
+    );
+  }
+
+  private renderSubLevelAmbience(
+    ctx: CanvasRenderingContext2D,
+    visibleFloors: Map<number, number>,
+    reducedMotion: boolean,
+  ): void {
+    const gm = GameManager.getInstance();
+    // F-3 Geothermal Hot Spring: soft rising pixel steam puffs
+    const hotSy = visibleFloors.get(-3);
+    if (hotSy !== undefined) {
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 246, 229, 0.45)";
+      for (let i = 0; i < 4; i++) {
+        const lift = reducedMotion ? 0 : Math.round(((this.subAmbientSec * 8 + i * 7) % 16));
+        const sx = SHAFT_WIDTH + 46 + i * 28;
+        const sy = Math.round(hotSy + 48 - lift);
+        ctx.fillRect(sx, sy, 4, 2);
+      }
+      ctx.restore();
+    }
+
+    // F-4 Underground Jazz Cellar: gentle rising golden & aqua music notes
+    const jazzSy = visibleFloors.get(-4);
+    if (jazzSy !== undefined) {
+      const noteColors = ["#f7c948", "#7ed1c8", "#ffcf86"] as const;
+      for (let i = 0; i < 3; i++) {
+        const lift = reducedMotion ? 0 : Math.round(((this.subAmbientSec * 11 + i * 9) % 24));
+        const nx = SHAFT_WIDTH + 34 + i * 44 + (reducedMotion ? 0 : Math.round(Math.sin(this.subAmbientSec * 2 + i) * 3));
+        const ny = Math.round(jazzSy + 46 - lift);
+        ctx.fillStyle = noteColors[i];
+        ctx.fillRect(nx, ny, 2, 2);
+        ctx.fillRect(nx + 2, ny - 3, 1, 4);
+        ctx.fillRect(nx + 2, ny - 3, 2, 1);
+      }
+    }
+
+    // F-5 Lost & Found Vault: glowing golden sparkle badge when daily cache is ready
+    const vaultSy = visibleFloors.get(-5);
+    if (vaultSy !== undefined && gm.canClaimVaultDaily()) {
+      const pulse = reducedMotion ? 0 : Math.round(Math.sin(this.subAmbientSec * 5) * 1.5);
+      const bx = SHAFT_WIDTH + FLOOR_WIDTH - 46;
+      const by = Math.round(vaultSy + 18 + pulse);
+      drawParchmentPanel(ctx, bx, by, 40, 14, "honey");
+      this.assets.drawPixelText(ctx, t("sublevel.vault_ready"), bx + 20, by + 7, COZY_PALETTE.espressoInk, {
+        align: "center",
+        baseline: "middle",
+        maxWidth: 36,
+      });
+    }
   }
 
   public destroy(): void {

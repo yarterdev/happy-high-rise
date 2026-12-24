@@ -123,12 +123,13 @@ export class Camera {
     const playTop = TOP_HUD_HEIGHT;
     const playBottom = VIEWPORT_H - BOTTOM_HUD_HEIGHT;
 
-    // Lowest floor's bottom slab rests flush on playBottom (360)
-    const lowestBottomWorldY = (-minFloor + 1) * FLOOR_HEIGHT;
+    // Lowest floor + optional EXCAVATE SUB-LEVEL button space below (clears the floating Action Tray)
+    const excavateSpace = minFloor > -5 ? 72 : 0;
+    const lowestBottomWorldY = (-minFloor + 1) * FLOOR_HEIGHT + excavateSpace;
     const maxY = lowestBottomWorldY - playBottom;
 
-    // Highest floor plus ADD_LEVEL_HEADROOM sits cleanly below playTop (20)
-    const highestTopWorldY = -maxFloor * FLOOR_HEIGHT - ADD_LEVEL_HEADROOM;
+    // Permanent Living Rooftop Terrace sits at maxFloor + 1, with sky headroom above it for ADD LEVEL
+    const highestTopWorldY = -(maxFloor + 1) * FLOOR_HEIGHT - ADD_LEVEL_HEADROOM;
     const minY = highestTopWorldY - playTop;
 
     if (minY > maxY) {
@@ -197,6 +198,11 @@ export class Camera {
     } else {
       this.targetY = clampedTarget;
     }
+  }
+
+  public panToRooftop(immediate = false): void {
+    const maxFloor = GameManager.getInstance().getMaxFloorIndex();
+    this.panToFloor(maxFloor + 1, immediate);
   }
 
   public scrollByWheel(deltaYLogical: number): void {

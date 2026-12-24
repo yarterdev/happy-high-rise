@@ -81,6 +81,8 @@ export interface QueuePassenger {
   vipType: VipType | null;
   /** Target floor 1..maxBuiltFloor (includes under-construction floors); null for VIP. */
   targetFloor: number | null;
+  /** Step 14 Subway Platform Rush Hour wave passenger (2x tip). */
+  isRushHour?: boolean;
 }
 
 export interface DeliveredPassengerEvent {
@@ -446,6 +448,23 @@ export class ElevatorSystem {
     return p;
   }
 
+  private rushWaveRemaining = 0;
+
+  public spawnRushWave(count = 3): void {
+    this.rushWaveRemaining += Math.max(1, Math.floor(count));
+    if (!this.regularWaiting && !(this.activePassenger && !this.activePassenger.isVip)) {
+      const p = this.spawnRegularPassenger(REGULAR_WAIT_LOCAL_X);
+      if (p) {
+        p.isRushHour = true;
+        this.rushWaveRemaining = Math.max(0, this.rushWaveRemaining - 1);
+      }
+    }
+  }
+
+  public getRushWaveRemaining(): number {
+    return this.rushWaveRemaining;
+  }
+
   /**
    * Spawns a new arrival:
    * - Regular passengers arrive without any prompt and auto-walk into the open cab at Lobby.
@@ -453,7 +472,8 @@ export class ElevatorSystem {
    *   when the cab is idle/unstarted at Lobby and no other modal is open.
    */
   public spawnPassenger(forceVip = false, forcedVipType?: VipType): QueuePassenger | null {
-    const vipChance = this.isHotStreak() ? 0.3 : 0.15;
+    const vipMult = GameManager.getInstance().getRooftopVipRateMultiplier();
+    const vipChance = (this.isHotStreak() ? 0.3 : 0.15) * vipMult;
     const wantsVip = forceVip || Math.random() < vipChance;
 
     if (wantsVip) {
@@ -488,7 +508,12 @@ export class ElevatorSystem {
     if (this.regularWaiting || (this.activePassenger && !this.activePassenger.isVip)) {
       return null;
     }
-    return this.spawnRegularPassenger(REGULAR_WAIT_LOCAL_X);
+    const regular = this.spawnRegularPassenger(REGULAR_WAIT_LOCAL_X);
+    if (regular && this.rushWaveRemaining > 0) {
+      regular.isRushHour = true;
+      this.rushWaveRemaining -= 1;
+    }
+    return regular;
   }
 
   private addVipToLobby(vip: QueuePassenger): boolean {
@@ -871,11 +896,13 @@ export class ElevatorSystem {
 
     const floorTopWorldY = Camera.getFloorTopWorldY(floorIndex);
     const tipMult = getFloorTipMultiplier(gm.getState().floors, floorIndex);
+    const rushMult = passenger.isRushHour ? 2.0 : 1.0;
     const tip = Math.round(
       (20 + floorIndex * 12) *
         (passenger.isVip ? 2.5 : 1) *
         (1 + gm.getBuiltFloorCount() * 0.1) *
-        tipMult,
+        tipMult *
+        rushMult,
     );
     gm.recordElevatorDelivery(passenger.isVip, tip);
 
@@ -1087,7 +1114,7 @@ export class ElevatorSystem {
       if (this.spawnTimerSec <= 0) {
         if (!canSpawnRegular && canSpawnVip) {
           // Regular passenger already waiting/riding; roll strictly for a VIP arrival
-          if (Math.random() < 0.3) {
+          if (Math.random() < 0.3 * gm.getRooftopVipRateMultiplier()) {
             this.spawnPassenger(true);
           }
         } else {

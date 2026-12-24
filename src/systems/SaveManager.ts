@@ -3,11 +3,15 @@ import { BigNumber } from "../models/BigNumber";
 import {
   ALL_DECOR,
   ALL_HATS,
+  ALL_ROOFTOP_PROPS,
   ALL_SNACKS,
+  ALL_SUBLEVELS,
   createStarterAchievements,
   pickRandomSublevelName,
+  type RooftopPropId,
   type SaveState,
   type SnackId,
+  type SubLevelId,
   type UserSettings,
 } from "../models/GameTypes";
 import { detectBrowserLanguage } from "./I18n";
@@ -107,6 +111,47 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
     }
   }
 
+  const rawRooftop =
+    src.rooftop && typeof src.rooftop === "object"
+      ? (src.rooftop as { unlockedProps?: unknown })
+      : null;
+  const unlockedProps = Array.isArray(rawRooftop?.unlockedProps)
+    ? Array.from(
+        new Set(
+          rawRooftop.unlockedProps.filter((p): p is RooftopPropId =>
+            ALL_ROOFTOP_PROPS.includes(p as RooftopPropId),
+          ),
+        ),
+      )
+    : [];
+
+  const rawSubs =
+    src.subLevels && typeof src.subLevels === "object"
+      ? (src.subLevels as {
+          unlockedSubLevels?: unknown;
+          vaultLastClaimDateStr?: unknown;
+          hotSpringHarmonyUntilMs?: unknown;
+        })
+      : null;
+  const unlockedSubLevels = Array.isArray(rawSubs?.unlockedSubLevels)
+    ? Array.from(
+        new Set(
+          rawSubs.unlockedSubLevels.filter((s): s is SubLevelId =>
+            ALL_SUBLEVELS.includes(s as SubLevelId),
+          ),
+        ),
+      )
+    : [];
+  const vaultLastClaimDateStr =
+    typeof rawSubs?.vaultLastClaimDateStr === "string"
+      ? rawSubs.vaultLastClaimDateStr
+      : null;
+  const hotSpringHarmonyUntilMs =
+    typeof rawSubs?.hotSpringHarmonyUntilMs === "number" &&
+    Number.isFinite(rawSubs.hotSpringHarmonyUntilMs)
+      ? Math.max(0, rawSubs.hotSpringHarmonyUntilMs)
+      : 0;
+
   return {
     schemaVersion: SCHEMA_VERSION,
     savedAtMs:
@@ -174,6 +219,12 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
         ? Math.floor(src.unreadTowerTalkCount)
         : towerTalk.filter((p) => !p.read).length,
     snackPantry,
+    rooftop: { unlockedProps },
+    subLevels: {
+      unlockedSubLevels,
+      vaultLastClaimDateStr,
+      hotSpringHarmonyUntilMs,
+    },
   };
 }
 

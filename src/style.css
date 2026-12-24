@@ -3491,3 +3491,60 @@ body.large-text #modal-root {
   overflow-wrap: break-word;
 }
 
+/* =====================================================================
+ * Step 14: Living Rooftop Terrace Modal (Cozy Oak / Parchment Theme)
+ * ===================================================================== */
+.hhr-rooftop-modal {
+  display: flex;
+  flex-direction: column;
+  gap: calc(7px * var(--ui-scale));
+}
+
+.hhr-rooftop-sub {
+  margin: 0;
+  font-size: 0.6em;
+  color: var(--espresso-muted);
+  line-height: 1.35;
+}
+
+.hhr-rooftop-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--ui-scale));
+}
+
+.hhr-rooftop-card {
+  display: flex;
+  align-items: center;
+  gap: calc(7px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-wood);
+  border-radius: 5px;
+}
+
+.hhr-rooftop-card.is-owned {
+  background: linear-gradient(180deg, #eff6e8 0%, #dcebd1 100%);
+  border-color: var(--sage-btn);
+}
+
+.hhr-rooftop-thumb {
+  width: calc(36px * var(--ui-scale));
+  height: calc(28px * var(--ui-scale));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #2f3b5c;
+  border: 2px solid var(--walnut-wood);
+  border-radius: 4px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.hhr-rooftop-thumb img {
+  max-width: 92%;
+  max-height: 92%;
+  image-rendering: pixelated;
+}
+
+

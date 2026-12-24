@@ -298,7 +298,11 @@ export interface FeedSnackOutcome {
  * - Dislike / Worst: ZERO penalty, funny wobble + quote
  * Crossing Happiness Level 3, 6, or 10 automatically gifts a pocket item!
  */
-export function applySnackFeeding(neighbor: NeighborData, snackId: SnackId): FeedSnackOutcome {
+export function applySnackFeeding(
+  neighbor: NeighborData,
+  snackId: SnackId,
+  xpMultiplier = 1.0,
+): FeedSnackOutcome {
   if (!neighbor.tasteProfile.discovered) {
     neighbor.tasteProfile.discovered = [];
   }
@@ -336,7 +340,7 @@ export function applySnackFeeding(neighbor: NeighborData, snackId: SnackId): Fee
     }
     checkMilestones(startLevel, neighbor.happinessLevel);
   } else if (tier === "like") {
-    xpGained = LIKE_SNACK_XP;
+    xpGained = Math.round(LIKE_SNACK_XP * Math.max(1, xpMultiplier));
     if (neighbor.happinessLevel < HAPPINESS_MAX_LEVEL) {
       neighbor.happinessXp += xpGained;
       while (
