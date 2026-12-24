@@ -3004,4 +3004,358 @@ body.large-text #modal-root {
   text-align: center;
 }
 
+/* =====================================================================
+ * Step 13A: Food Tastes, Pocket Items & Compatibility Tester (Cozy Theme)
+ * ===================================================================== */
+.hhr-personality-pill {
+  display: inline-block;
+  padding: 1px calc(4px * var(--ui-scale));
+  background: var(--parchment-deep);
+  border: 1px solid var(--oak-wood);
+  border-radius: 3px;
+  color: var(--walnut-wood);
+  font-size: 0.52em;
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 1.25;
+}
 
+.hhr-happy-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(4px * var(--ui-scale));
+  margin-top: calc(2px * var(--ui-scale));
+}
+
+.hhr-happy-lv {
+  font-size: 0.56em;
+  font-weight: 700;
+  color: var(--espresso-ink);
+  white-space: nowrap;
+}
+
+.hhr-happy-bar {
+  flex: 1;
+  min-width: calc(48px * var(--ui-scale));
+  height: calc(7px * var(--ui-scale));
+  background: var(--parchment-deep);
+  border: 1px solid var(--walnut-wood);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.hhr-happy-fill {
+  height: 100%;
+  background: linear-gradient(180deg, var(--honey-hi) 0%, var(--honey-gold) 100%);
+  transition: width 0.25s ease;
+}
+
+.hhr-fav-bonus-pip {
+  padding: 1px calc(4px * var(--ui-scale));
+  background: linear-gradient(180deg, #fff3c7 0%, var(--honey-gold) 100%);
+  border: 1px solid var(--walnut-wood);
+  border-radius: 3px;
+  color: var(--espresso-ink);
+  font-size: 0.5em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hhr-pocket-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale));
+  margin-bottom: calc(4px * var(--ui-scale));
+}
+
+.hhr-pocket-hint {
+  font-size: 0.54em;
+  color: var(--espresso-muted);
+  line-height: 1.3;
+}
+
+.hhr-pocket-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(3px * var(--ui-scale));
+  padding: 2px calc(5px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 1px solid var(--oak-wood);
+  border-radius: 3px;
+  color: var(--espresso-ink);
+  font-size: 0.54em;
+}
+
+.hhr-pocket-chip img {
+  width: calc(14px * var(--ui-scale));
+  height: calc(14px * var(--ui-scale));
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.hhr-snack-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: calc(3px * var(--ui-scale));
+  margin-bottom: calc(5px * var(--ui-scale));
+}
+
+.hhr-snack-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: calc(4px * var(--ui-scale)) 2px;
+  background: linear-gradient(180deg, var(--parchment-card) 0%, var(--parchment-mid) 100%);
+  border: 2px solid var(--oak-wood);
+  border-radius: 4px;
+  color: var(--espresso-ink);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.hhr-snack-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fffdf7 0%, var(--parchment-light) 100%);
+}
+
+.hhr-snack-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hhr-snack-btn.is-favorite {
+  background: linear-gradient(180deg, #fff5cf 0%, var(--honey-gold) 100%);
+  border-color: var(--walnut-wood);
+}
+
+.hhr-snack-btn.is-like {
+  background: linear-gradient(180deg, #ecf5e4 0%, #c8e0b8 100%);
+  border-color: var(--sage-btn);
+}
+
+.hhr-snack-btn.is-dislike,
+.hhr-snack-btn.is-worst {
+  background: linear-gradient(180deg, #f6e4dc 0%, #e7c9ba 100%);
+  border-color: var(--oak-light);
+}
+
+.hhr-snack-btn img {
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+  image-rendering: pixelated;
+}
+
+.hhr-snack-btn small {
+  font-size: 0.48em;
+  font-weight: 700;
+  color: var(--walnut-wood);
+  line-height: 1;
+}
+
+.hhr-snack-badge {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  font-size: 0.52em;
+  font-weight: 700;
+  color: var(--walnut-wood);
+  line-height: 1;
+}
+
+.hhr-snack-btn.is-favorite .hhr-snack-badge {
+  color: #a15200;
+}
+
+.hhr-snack-btn.is-like .hhr-snack-badge {
+  color: var(--sage-dark);
+}
+
+.hhr-snack-shop {
+  margin-top: calc(6px * var(--ui-scale));
+  padding-top: calc(4px * var(--ui-scale));
+  border-top: 2px dashed var(--oak-light);
+}
+
+.hhr-shop-snack-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+  margin-top: calc(4px * var(--ui-scale));
+}
+
+.hhr-shop-snack-row {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-wood);
+  border-radius: 4px;
+}
+
+.hhr-shop-snack-img {
+  width: calc(20px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+/* Compatibility Tester Modal */
+.hhr-compat-modal {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale));
+}
+
+.hhr-compat-duo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: calc(6px * var(--ui-scale));
+  align-items: stretch;
+}
+
+.hhr-compat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-wood);
+  border-radius: 5px;
+  text-align: center;
+  min-width: 0;
+}
+
+.hhr-compat-role {
+  font-size: 0.5em;
+  font-weight: 700;
+  color: var(--oak-wood);
+  letter-spacing: 0.04em;
+}
+
+.hhr-compat-portrait {
+  margin: calc(2px * var(--ui-scale)) 0;
+}
+
+.hhr-compat-name {
+  font-size: 0.68em;
+  color: var(--espresso-ink);
+  word-break: break-word;
+}
+
+.hhr-compat-select {
+  width: 100%;
+  font-family: inherit;
+  font-size: 0.56em;
+  padding: calc(3px * var(--ui-scale));
+  background: #fffdf7;
+  color: var(--espresso-ink);
+  border: 2px solid var(--oak-wood);
+  border-radius: 3px;
+}
+
+.hhr-compat-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(5px * var(--ui-scale));
+}
+
+.hhr-compat-heart {
+  width: calc(24px * var(--ui-scale));
+  height: calc(24px * var(--ui-scale));
+  image-rendering: pixelated;
+}
+
+.hhr-compat-result {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--ui-scale));
+  padding: calc(8px * var(--ui-scale));
+  background: linear-gradient(180deg, #fffdf7 0%, var(--parchment-mid) 100%);
+  border: 2px solid var(--oak-wood);
+  border-radius: 5px;
+  box-shadow: inset 0 1px 0 #fffdf7;
+}
+
+.hhr-compat-score-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(6px * var(--ui-scale));
+}
+
+.hhr-compat-score {
+  font-size: 1.15em;
+  font-weight: 700;
+  color: var(--walnut-wood);
+}
+
+.hhr-compat-tier {
+  font-size: 0.68em;
+  font-weight: 700;
+  color: var(--sage-dark);
+  text-align: right;
+}
+
+.hhr-compat-meter {
+  height: calc(11px * var(--ui-scale));
+  background: var(--parchment-deep);
+  border: 2px solid var(--walnut-wood);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.hhr-compat-meter-fill {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.hhr-compat-meter-fill.is-high {
+  background: linear-gradient(180deg, #7bbd66 0%, var(--sage-btn) 100%);
+}
+
+.hhr-compat-meter-fill.is-mid {
+  background: linear-gradient(180deg, var(--honey-hi) 0%, var(--honey-gold) 100%);
+}
+
+.hhr-compat-meter-fill.is-low {
+  background: linear-gradient(180deg, #f5a95d 0%, var(--terracotta-btn) 100%);
+}
+
+.hhr-compat-blurb {
+  margin: 0;
+  font-size: 0.62em;
+  line-height: 1.4;
+  color: var(--espresso-ink);
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+.hhr-compat-shared {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: calc(4px * var(--ui-scale));
+  padding-top: calc(4px * var(--ui-scale));
+  border-top: 1px dashed var(--oak-light);
+}
+
+.hhr-compat-shared small {
+  font-size: 0.54em;
+  font-weight: 700;
+  color: var(--espresso-muted);
+}
+
+.hhr-compat-shared img {
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+  image-rendering: pixelated;
+}

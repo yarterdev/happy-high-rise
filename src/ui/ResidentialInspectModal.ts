@@ -6,6 +6,16 @@ import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t } from "../systems/I18n";
 import { getFloorSynergies } from "../systems/SynergySystem";
+import {
+  getPocketItemCatalogEntry,
+  getSnackCatalogItem,
+  getTasteTier,
+  HAPPINESS_MAX_LEVEL,
+  isSnackDiscovered,
+  SNACK_CATALOG,
+  xpForNextHappinessLevel,
+} from "../systems/SocialSystem";
+import { openCompatibilityModal } from "./CompatibilityModal";
 import type { ModalManager } from "./ModalManager";
 
 export interface OpenResidentialInspectOptions {
@@ -249,7 +259,11 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
             ? t("neighbor.roommates")
             : t("res.single");
 
-      nameLine.append(nameEl, relBadge);
+      const persBadge = document.createElement("span");
+      persBadge.className = "hhr-personality-pill";
+      persBadge.textContent = t(`personality.${neighbor.personality}` as Parameters<typeof t>[0]);
+
+      nameLine.append(nameEl, relBadge, persBadge);
 
       const jobLine = document.createElement("div");
       jobLine.className = "hhr-nbr-sub";
@@ -261,6 +275,31 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
         jobLine.appendChild(dBadge);
       }
 
+      // Step 13A Happiness Level & XP Bar + Favorite +5% work bonus
+      const happyRow = document.createElement("div");
+      happyRow.className = "hhr-happy-row";
+      const lvLabel = document.createElement("span");
+      lvLabel.className = "hhr-happy-lv";
+      lvLabel.textContent = t("social.happiness_lv", { lv: neighbor.happinessLevel });
+      const bar = document.createElement("div");
+      bar.className = "hhr-happy-bar";
+      const fill = document.createElement("div");
+      fill.className = "hhr-happy-fill";
+      const needed = xpForNextHappinessLevel(neighbor.happinessLevel);
+      const pct =
+        neighbor.happinessLevel >= HAPPINESS_MAX_LEVEL
+          ? 100
+          : Math.min(100, Math.round((neighbor.happinessXp / needed) * 100));
+      fill.style.width = `${pct}%`;
+      bar.appendChild(fill);
+      happyRow.append(lvLabel, bar);
+      if ((neighbor.favoriteWorkBonus ?? 0) > 0) {
+        const favPip = document.createElement("span");
+        favPip.className = "hhr-fav-bonus-pip";
+        favPip.textContent = t("social.fav_bonus");
+        happyRow.appendChild(favPip);
+      }
+
       const skillsLine = document.createElement("div");
       skillsLine.className = "hhr-skill-chips";
       for (const sk of SKILL_KEYS) {
@@ -270,13 +309,143 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
         skillsLine.appendChild(chip);
       }
 
-      meta.append(nameLine, jobLine, skillsLine);
+      meta.append(nameLine, jobLine, happyRow, skillsLine);
       topRow.appendChild(meta);
       card.appendChild(topRow);
 
-      // Dedicated wrapped Move Out row so "Say goodbye to {name}?" never overlaps skills/name
+      // Step 13A Pocket Items tray
+      const pocketLabel = document.createElement("div");
+      pocketLabel.className = "hhr-section-label";
+      pocketLabel.textContent = t("social.pocket_items");
+      card.appendChild(pocketLabel);
+
+      const pocketRow = document.createElement("div");
+      pocketRow.className = "hhr-pocket-row";
+      if (neighbor.pocketItems.length === 0) {
+        const hint = document.createElement("span");
+        hint.className = "hhr-pocket-hint";
+        hint.textContent = t("social.pocket_hint");
+        pocketRow.appendChild(hint);
+      } else {
+        for (const pId of neighbor.pocketItems) {
+          const pMeta = getPocketItemCatalogEntry(pId);
+          const chip = document.createElement("div");
+          chip.className = "hhr-pocket-chip";
+          chip.title = t(pMeta.nameKey as Parameters<typeof t>[0]);
+          const pImg = document.createElement("img");
+          pImg.src = AssetLoader.resolveAssetUrl(pMeta.spritePath);
+          pImg.alt = t(pMeta.nameKey as Parameters<typeof t>[0]);
+          const pTxt = document.createElement("small");
+          pTxt.textContent = t(pMeta.nameKey as Parameters<typeof t>[0]);
+          chip.append(pImg, pTxt);
+          pocketRow.appendChild(chip);
+        }
+      }
+      card.appendChild(pocketRow);
+
+      // Step 13A Cozy Snack Feeding Tray (uses Pantry first, else buys directly from built Food floor)
+      const snackLabel = document.createElement("div");
+      snackLabel.className = "hhr-section-label";
+      snackLabel.textContent = t("social.feed");
+      card.appendChild(snackLabel);
+
+      const hasFood = gm.hasBuiltFoodFloor();
+      const snackGrid = document.createElement("div");
+      snackGrid.className = "hhr-snack-grid";
+      for (const sItem of SNACK_CATALOG) {
+        const ownedQty = gm.getSnackCount(sItem.id);
+        const discovered = isSnackDiscovered(neighbor.tasteProfile, sItem.id);
+        const tier = discovered ? getTasteTier(neighbor.tasteProfile, sItem.id) : null;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `hhr-snack-btn${tier ? ` is-${tier}` : ""}`;
+        btn.dataset.feedSnack = sItem.id;
+        btn.dataset.neighborId = neighbor.id;
+        btn.title = t(sItem.nameKey as Parameters<typeof t>[0]);
+
+        const badge = document.createElement("span");
+        badge.className = "hhr-snack-badge";
+        badge.textContent =
+          tier === "favorite"
+            ? "★"
+            : tier === "like"
+              ? "♥"
+              : tier === "dislike"
+                ? "~"
+                : tier === "worst"
+                  ? "!"
+                  : "?";
+        btn.appendChild(badge);
+
+        const sImg = document.createElement("img");
+        sImg.src = AssetLoader.resolveAssetUrl(sItem.spritePath);
+        sImg.alt = t(sItem.nameKey as Parameters<typeof t>[0]);
+        btn.appendChild(sImg);
+
+        const costEl = document.createElement("small");
+        costEl.textContent = ownedQty > 0 ? `x${ownedQty}` : `${sItem.costCoins}c`;
+        btn.appendChild(costEl);
+
+        btn.disabled = ownedQty <= 0 && !hasFood;
+        btn.addEventListener("click", () => {
+          const res = gm.buyAndFeedSnack(neighbor.id, sItem.id);
+          if (!res.ok) {
+            AudioManager.getInstance().playError();
+            if (res.reason === "no_food_floor") {
+              showInlineStatus(t("social.need_food_floor"));
+            } else {
+              showInlineStatus(t("res.not_enough_coins", { cost: sItem.costCoins }));
+            }
+            return;
+          }
+          const out = res.outcome!;
+          if (out.tier === "favorite") {
+            AudioManager.getInstance().playPerfect();
+            AudioManager.getInstance().haptic(18);
+          } else if (out.tier === "like") {
+            AudioManager.getInstance().playCoin();
+            AudioManager.getInstance().haptic(10);
+          } else {
+            AudioManager.getInstance().playTap();
+          }
+          const sMeta = getSnackCatalogItem(out.snackId);
+          let msg = `${neighbor.name}: "${t(out.quoteKey as Parameters<typeof t>[0], {
+            snack: t(sMeta.nameKey as Parameters<typeof t>[0]),
+          })}"`;
+          if (out.giftedItems.length > 0) {
+            const pMeta = getPocketItemCatalogEntry(out.giftedItems[0]);
+            msg += ` • ${t("social.pocket_gifted", {
+              name: neighbor.name,
+              item: t(pMeta.nameKey as Parameters<typeof t>[0]),
+            })}`;
+          }
+          showInlineStatus(msg);
+        });
+
+        snackGrid.appendChild(btn);
+      }
+      card.appendChild(snackGrid);
+
+      // Dedicated wrapped action row: Compatibility Tester + 2-tap Move Out
       const actionRow = document.createElement("div");
       actionRow.className = "hhr-nbr-actions";
+
+      if (state.neighbors.length >= 2) {
+        const compatBtn = document.createElement("button");
+        compatBtn.type = "button";
+        compatBtn.className = "hhr-mini-btn is-amber";
+        compatBtn.dataset.action = "open-compat";
+        compatBtn.textContent = t("social.compat_btn");
+        compatBtn.addEventListener("click", () => {
+          AudioManager.getInstance().playTap();
+          openCompatibilityModal({
+            modalManager,
+            initialAId: neighbor.id,
+          });
+        });
+        actionRow.appendChild(compatBtn);
+      }
 
       const isConfirm = confirmEvictId === neighbor.id;
       const evictBtn = document.createElement("button");

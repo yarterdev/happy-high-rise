@@ -3,14 +3,17 @@ import { BigNumber } from "../models/BigNumber";
 import {
   ALL_DECOR,
   ALL_HATS,
+  ALL_SNACKS,
   createStarterAchievements,
   pickRandomSublevelName,
   type SaveState,
+  type SnackId,
   type UserSettings,
 } from "../models/GameTypes";
 import { detectBrowserLanguage } from "./I18n";
+import { createEmptySnackPantry, ensureNeighborSocialFields } from "./SocialSystem";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const AUTO_SAVE_INTERVAL_MS = 15_000;
 
 export type DefaultStateFactory = () => SaveState;
@@ -89,6 +92,21 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
     ? (src.towerTalk as SaveState["towerTalk"]).slice(0, 50)
     : base.towerTalk;
 
+  const migratedNeighbors = (src.neighbors as SaveState["neighbors"]).map((n) =>
+    ensureNeighborSocialFields(n),
+  );
+
+  const snackPantry = createEmptySnackPantry();
+  if (src.snackPantry && typeof src.snackPantry === "object" && !Array.isArray(src.snackPantry)) {
+    const rawPantry = src.snackPantry as Record<string, unknown>;
+    for (const sId of ALL_SNACKS) {
+      const val = rawPantry[sId as SnackId];
+      if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+        snackPantry[sId] = Math.floor(val);
+      }
+    }
+  }
+
   return {
     schemaVersion: SCHEMA_VERSION,
     savedAtMs:
@@ -119,7 +137,7 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
     unlockedHats: unlockedHats.length > 0 ? unlockedHats : base.unlockedHats,
     unlockedDecor,
     floors: migratedFloors,
-    neighbors: src.neighbors as SaveState["neighbors"],
+    neighbors: migratedNeighbors,
     settings: sanitizeSettings(src.settings),
     missions: Array.isArray(src.missions) ? (src.missions as SaveState["missions"]) : base.missions,
     achievements:
@@ -155,6 +173,7 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
       typeof src.unreadTowerTalkCount === "number" && src.unreadTowerTalkCount >= 0
         ? Math.floor(src.unreadTowerTalkCount)
         : towerTalk.filter((p) => !p.read).length,
+    snackPantry,
   };
 }
 

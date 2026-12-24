@@ -297,6 +297,53 @@ export class TowerView {
       GameManager.getInstance().on("floorCompleted", () => {
         this.camera.shake(2, 0.16);
       }),
+      GameManager.getInstance().on("neighborFed", (outcome) => {
+        const npc = this.npcEntities.get(outcome.neighborId);
+        if (!npc) return;
+        const popX = SHAFT_WIDTH + npc.localX;
+        const popY = Camera.getFloorTopWorldY(npc.floorIndex) + 18;
+        if (outcome.tier === "favorite") {
+          npc.triggerRainbowCelebration(2.0);
+          this.camera.shake(1.5, 0.14);
+          this.spawnPopup({
+            kind: "text",
+            x: popX,
+            y: popY,
+            text: outcome.levelsGained > 0 ? `★ +${outcome.levelsGained} LV!` : "★ YUM!",
+            color: PALETTE.goldHighlight,
+            durationSec: 2.0,
+            worldSpace: true,
+          });
+        } else if (outcome.tier === "like") {
+          this.spawnPopup({
+            kind: "heart",
+            x: popX,
+            y: popY + 4,
+            durationSec: 1.2,
+            worldSpace: true,
+          });
+          this.spawnPopup({
+            kind: "text",
+            x: popX,
+            y: popY - 6,
+            text: outcome.levelsGained > 0 ? `LV UP!` : `+${outcome.xpGained} XP`,
+            color: "#b4db8c",
+            durationSec: 1.5,
+            worldSpace: true,
+          });
+        } else {
+          npc.triggerFunnyWobble(1.4, outcome.tier === "worst");
+          this.spawnPopup({
+            kind: "text",
+            x: popX,
+            y: popY,
+            text: outcome.tier === "worst" ? "BLEH!" : "HMM?",
+            color: "#f5a95d",
+            durationSec: 1.4,
+            worldSpace: true,
+          });
+        }
+      }),
     );
 
     // Z-order layer: HUD, Photo Mode 1-tap snap, toast tap-to-dismiss, Action Tray & Tutorial SKIP
@@ -622,7 +669,7 @@ export class TowerView {
 
       const existing = this.npcEntities.get(neighbor.id);
       if (existing) {
-        existing.syncAppearance(neighbor.species, neighbor.hatId, displayFloor);
+        existing.syncAppearance(neighbor.species, neighbor.hatId, displayFloor, neighbor.pocketItems);
       } else {
         this.npcEntities.set(
           neighbor.id,
@@ -631,6 +678,7 @@ export class TowerView {
             speciesKey: neighbor.species,
             hatId: neighbor.hatId,
             floorIndex: displayFloor,
+            pocketItems: neighbor.pocketItems,
           }),
         );
       }

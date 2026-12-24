@@ -43,6 +43,40 @@ export type FloorType = "cargo_bay" | "lobby" | "residential" | CommercialCatego
 
 export type RelationshipStatus = "single" | "roommates" | "couple";
 
+export type PersonalityId = "cheerful" | "cozy" | "curious" | "artsy" | "foodie" | "zen";
+
+export type SnackId =
+  | "snack_latte"
+  | "snack_ramen"
+  | "snack_donut"
+  | "snack_matcha"
+  | "snack_berry_tart";
+
+export type PocketItemId =
+  | "item_skateboard"
+  | "item_comic"
+  | "item_harmonica"
+  | "item_handheld"
+  | "item_sketchbook";
+
+export type TasteTier = "favorite" | "like" | "dislike" | "worst";
+
+export interface TasteProfile {
+  favorite: SnackId;
+  likes: [SnackId, SnackId];
+  dislike: SnackId;
+  worst: SnackId;
+  /** Snacks already tasted so the UI reveals their reaction badge. */
+  discovered?: SnackId[];
+}
+
+export interface ProblemBubbleData {
+  kind: "orange" | "blue" | "pink";
+  partnerNeighborId?: string;
+  snackId?: SnackId;
+  createdAtMs: number;
+}
+
 export interface NeighborData {
   id: string;
   name: string;
@@ -58,6 +92,16 @@ export interface NeighborData {
   relationshipStatus: RelationshipStatus;
   partnerId: string | null;
   skills: Record<CommercialCategory, number>;
+  /** Step 13A v1.5 social profile fields (schemaVersion 3) */
+  personality: PersonalityId;
+  tasteProfile: TasteProfile;
+  happinessLevel: number;
+  happinessXp: number;
+  /** Permanent +5% work profit unlocked after tasting All-Time Favorite snack. */
+  favoriteWorkBonus?: number;
+  pocketItems: PocketItemId[];
+  activeProblem: ProblemBubbleData | null;
+  harmonyBoostUntilMs: number;
 }
 
 export interface StockTierData {
@@ -206,7 +250,33 @@ export interface SaveState {
   seekBounty: SeekBountyData;
   towerTalk: TowerTalkPost[];
   unreadTowerTalkCount: number;
+  snackPantry: Record<SnackId, number>;
 }
+
+export const ALL_PERSONALITIES: readonly PersonalityId[] = [
+  "cheerful",
+  "cozy",
+  "curious",
+  "artsy",
+  "foodie",
+  "zen",
+] as const;
+
+export const ALL_SNACKS: readonly SnackId[] = [
+  "snack_latte",
+  "snack_ramen",
+  "snack_donut",
+  "snack_matcha",
+  "snack_berry_tart",
+] as const;
+
+export const ALL_POCKET_ITEMS: readonly PocketItemId[] = [
+  "item_skateboard",
+  "item_comic",
+  "item_harmonica",
+  "item_handheld",
+  "item_sketchbook",
+] as const;
 
 export const ALL_SPECIES: readonly SpeciesId[] = [
   "cat_orange",

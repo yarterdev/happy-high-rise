@@ -7,6 +7,7 @@ import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t, type SupportedLanguage } from "../systems/I18n";
 import { getFloorSynergies } from "../systems/SynergySystem";
+import { openCompatibilityModal } from "./CompatibilityModal";
 import { openDevCheatModal } from "./DevCheatModal";
 import { DevComboTracker } from "./DevComboTracker";
 import type { ModalManager } from "./ModalManager";
@@ -609,7 +610,16 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
   };
 
   const renderNeighborsView = () => {
-    bodyEl.appendChild(makeSubHeader(t("menu.neighbors")));
+    const compatBtn = document.createElement("button");
+    compatBtn.type = "button";
+    compatBtn.className = "hhr-mini-btn is-amber";
+    compatBtn.dataset.action = "menu-compat";
+    compatBtn.textContent = t("social.compat_btn");
+    compatBtn.addEventListener("click", () => {
+      AudioManager.getInstance().playTap();
+      openCompatibilityModal({ modalManager });
+    });
+    bodyEl.appendChild(makeSubHeader(t("menu.neighbors"), compatBtn));
     const listData = gm.getState().neighbors;
     if (listData.length === 0) {
       const empty = document.createElement("div");

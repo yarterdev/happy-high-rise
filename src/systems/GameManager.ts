@@ -14,8 +14,10 @@ import {
   type FloorData,
   type HatId,
   type NeighborData,
+  type PocketItemId,
   type SaveState,
   type SeekEventTheme,
+  type SnackId,
   type SpeciesId,
   type TowerTalkPost,
   type UserSettings,
@@ -24,6 +26,15 @@ import { AudioManager } from "./AudioManager";
 import { detectBrowserLanguage, I18n } from "./I18n";
 import { SaveManager, SCHEMA_VERSION } from "./SaveManager";
 import { SkyWeatherSystem } from "./SkyWeatherSystem";
+import {
+  applySnackFeeding,
+  createEmptySnackPantry,
+  generateTasteProfile,
+  getSnackCatalogItem,
+  grantNextPocketItem,
+  pickPersonality,
+  type FeedSnackOutcome,
+} from "./SocialSystem";
 import {
   getFloorSalesMultiplier,
   getFloorStockValueMultiplier,
@@ -39,6 +50,7 @@ export type GameEventMap = {
   floorAdded: FloorData;
   floorCompleted: FloorData;
   neighborEvicted: { neighborId: string; name: string };
+  neighborFed: FeedSnackOutcome;
   towerTalkAdded: TowerTalkPost;
   achievementUnlocked: AchievementData;
   settingsChanged: UserSettings;
@@ -74,6 +86,14 @@ export function createStarterState(): SaveState {
         retail: 5,
         entertainment: 7,
       },
+      personality: "foodie",
+      tasteProfile: generateTasteProfile("nbr_miso"),
+      happinessLevel: 1,
+      happinessXp: 0,
+      favoriteWorkBonus: 0,
+      pocketItems: ["item_harmonica"],
+      activeProblem: null,
+      harmonyBoostUntilMs: 0,
     },
     {
       id: "nbr_biscuit",
@@ -94,6 +114,14 @@ export function createStarterState(): SaveState {
         retail: 6,
         entertainment: 4,
       },
+      personality: "cozy",
+      tasteProfile: generateTasteProfile("nbr_biscuit"),
+      happinessLevel: 1,
+      happinessXp: 0,
+      favoriteWorkBonus: 0,
+      pocketItems: [],
+      activeProblem: null,
+      harmonyBoostUntilMs: 0,
     },
   ];
 
@@ -268,6 +296,7 @@ export function createStarterState(): SaveState {
     },
     towerTalk: [welcomePost],
     unreadTowerTalkCount: 1,
+    snackPantry: createEmptySnackPantry(),
   };
 }
 
@@ -556,8 +585,10 @@ export class GameManager {
 
         const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
         const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
+        const favoriteFactor = worker ? 1 + (worker.favoriteWorkBonus ?? 0) : 1.0;
         const baseUnitsPerSec = 0.25 * (1 + (floor.level - 1) * 0.2);
-        floorRate += baseUnitsPerSec * tier.unitValue * tier.qualityMultiplier * skillFactor * dreamFactor;
+        floorRate +=
+          baseUnitsPerSec * tier.unitValue * tier.qualityMultiplier * skillFactor * dreamFactor * favoriteFactor;
       }
 
       if (floor.coupleBonusActive) {
@@ -862,8 +893,9 @@ export class GameManager {
       partnerId = eligiblePartner.id;
     }
 
+    const newId = `nbr_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const newNeighbor: NeighborData = {
-      id: `nbr_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+      id: newId,
       name: availableName,
       species: ALL_SPECIES.includes(species) ? species : "cat_orange",
       hatId,
@@ -881,6 +913,14 @@ export class GameManager {
         retail: randSkill(),
         entertainment: randSkill(),
       },
+      personality: pickPersonality(newId),
+      tasteProfile: generateTasteProfile(newId),
+      happinessLevel: 1,
+      happinessXp: 0,
+      favoriteWorkBonus: 0,
+      pocketItems: [],
+      activeProblem: null,
+      harmonyBoostUntilMs: 0,
     };
 
     if (rolledCouple && eligiblePartner) {
@@ -1059,7 +1099,7 @@ export class GameManager {
     floorIndex: number,
     slotIndex: 0 | 1 | 2,
     neighborId: string,
-  ): { ok: boolean; dreamBonusAwarded: boolean } {
+  ): { ok: boolean; dreamBonusAwarded: boolean; giftedPocketItem?: PocketItemId | null } {
     const floor = this.getFloor(floorIndex);
     const neighbor = this.getNeighbor(neighborId);
     if (!floor || !neighbor || !this.isCommercialFloor(floor)) {
@@ -1091,11 +1131,13 @@ export class GameManager {
     neighbor.dreamJobActive = neighbor.dreamJobFloorId === floor.id;
 
     let dreamBonusAwarded = false;
+    let giftedPocketItem: PocketItemId | null = null;
     if (neighbor.dreamJobActive && !neighbor.dreamJobRewarded) {
       neighbor.dreamJobRewarded = true;
       dreamBonusAwarded = true;
       this.state.crystals += 2;
       this.emit("crystalsChanged", this.state.crystals);
+      giftedPocketItem = grantNextPocketItem(neighbor);
     }
 
     for (const m of this.state.missions) {
@@ -1109,7 +1151,7 @@ export class GameManager {
     this.checkAchievements();
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
-    return { ok: true, dreamBonusAwarded };
+    return { ok: true, dreamBonusAwarded, giftedPocketItem };
   }
 
   public unassignWorker(floorIndex: number, slotIndex: 0 | 1 | 2): boolean {
@@ -1341,6 +1383,7 @@ export class GameManager {
     const worker = workerId ? this.getNeighbor(workerId) : undefined;
     const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
     const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
+    const favoriteFactor = worker ? 1 + (worker.favoriteWorkBonus ?? 0) : 1.0;
     const coupleFactor = floor.coupleBonusActive ? 1.25 : 1.0;
     const levelFactor = 1 + (floor.level - 1) * 0.2;
     const weatherFactor =
@@ -1356,6 +1399,7 @@ export class GameManager {
           chosen.qualityMultiplier *
           skillFactor *
           dreamFactor *
+          favoriteFactor *
           coupleFactor *
           levelFactor *
           weatherFactor *
@@ -1403,12 +1447,22 @@ export class GameManager {
           const worker = workerId ? this.getNeighbor(workerId) : undefined;
           const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
           const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
+          const favoriteFactor = worker ? 1 + (worker.favoriteWorkBonus ?? 0) : 1.0;
           const coupleFactor = floor.coupleBonusActive ? 1.25 : 1.0;
           const levelFactor = 1 + (floor.level - 1) * 0.2;
           const qty = best.currentQuantity;
           const coinsEarned = Math.max(
             10,
-            Math.round(qty * best.unitValue * best.qualityMultiplier * skillFactor * dreamFactor * coupleFactor * levelFactor),
+            Math.round(
+              qty *
+                best.unitValue *
+                best.qualityMultiplier *
+                skillFactor *
+                dreamFactor *
+                favoriteFactor *
+                coupleFactor *
+                levelFactor,
+            ),
           );
           best.currentQuantity = 0;
           this.addCoins(coinsEarned);
@@ -1893,9 +1947,17 @@ export class GameManager {
 
           const skillFactor = worker ? 1 + (worker.skills[cat] ?? 0) * 0.05 : 1.0;
           const dreamFactor = worker && worker.dreamJobActive ? 3.0 : 1.0;
+          const favoriteFactor = worker ? 1 + (worker.favoriteWorkBonus ?? 0) : 1.0;
           const baseUnitsPerSec = 0.25 * levelFactor;
           const expectedUnits = baseUnitsPerSec * cappedSec;
-          const unitPrice = tier.unitValue * tier.qualityMultiplier * skillFactor * dreamFactor * levelFactor * coupleFactor;
+          const unitPrice =
+            tier.unitValue *
+            tier.qualityMultiplier *
+            skillFactor *
+            dreamFactor *
+            favoriteFactor *
+            levelFactor *
+            coupleFactor;
 
           if (autoManaged) {
             earnedRaw += expectedUnits * unitPrice;
@@ -2071,6 +2133,90 @@ export class GameManager {
     const pool = this.state.unlockedHats.length > 0 ? this.state.unlockedHats : (["none"] as HatId[]);
     const hat = pool[Math.floor(Math.random() * pool.length)];
     return this.moveInNewNeighbor(species, hat, openApt.floorIndex);
+  }
+
+  // --- Step 13A: Food Tastes, Snack Pantry & Pocket Items ---
+
+  public hasBuiltFoodFloor(): boolean {
+    return this.state.floors.some(
+      (f) => f.type === "food" && f.constructionRemainingSec <= 0,
+    );
+  }
+
+  public getSnackCount(snackId: SnackId): number {
+    return this.state.snackPantry?.[snackId] ?? 0;
+  }
+
+  public buySnack(snackId: SnackId, quantity = 1): boolean {
+    if (!this.hasBuiltFoodFloor()) return false;
+    const item = getSnackCatalogItem(snackId);
+    const qty = Math.max(1, Math.floor(quantity));
+    const totalCost = item.costCoins * qty;
+    if (!this.spendCoins(totalCost)) return false;
+    if (!this.state.snackPantry) {
+      this.state.snackPantry = createEmptySnackPantry();
+    }
+    this.state.snackPantry[snackId] = (this.state.snackPantry[snackId] ?? 0) + qty;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public feedNeighborSnack(neighborId: string, snackId: SnackId): FeedSnackOutcome | null {
+    const neighbor = this.getNeighbor(neighborId);
+    if (!neighbor) return null;
+    if (!this.state.snackPantry) {
+      this.state.snackPantry = createEmptySnackPantry();
+    }
+    const count = this.state.snackPantry[snackId] ?? 0;
+    if (count <= 0) return null;
+
+    this.state.snackPantry[snackId] = count - 1;
+    const outcome = applySnackFeeding(neighbor, snackId);
+
+    // Post TowerTalk highlight when discovering / serving their All-Time Favorite snack!
+    if (outcome.tier === "favorite") {
+      const snackItem = getSnackCatalogItem(snackId);
+      const snackLabel = I18n.t(snackItem.nameKey as Parameters<typeof I18n.t>[0]);
+      this.addTowerTalkPost({
+        id: `post_fav_${neighbor.id}_${Date.now()}`,
+        authorName: neighbor.name,
+        authorSpecies: neighbor.species,
+        textKey: "social.fav_towertalk",
+        params: { name: neighbor.name, snack: snackLabel },
+        timestampMs: Date.now(),
+        read: false,
+        floorIndex: neighbor.homeFloorIndex,
+      });
+    }
+
+    this.emit("neighborFed", outcome);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return outcome;
+  }
+
+  public buyAndFeedSnack(
+    neighborId: string,
+    snackId: SnackId,
+  ): { ok: boolean; reason?: "no_food_floor" | "no_coins" | "no_neighbor"; outcome?: FeedSnackOutcome } {
+    const neighbor = this.getNeighbor(neighborId);
+    if (!neighbor) return { ok: false, reason: "no_neighbor" };
+
+    // Use owned pantry snack first if available!
+    if (this.getSnackCount(snackId) > 0) {
+      const outcome = this.feedNeighborSnack(neighborId, snackId);
+      return outcome ? { ok: true, outcome } : { ok: false, reason: "no_neighbor" };
+    }
+
+    if (!this.hasBuiltFoodFloor()) {
+      return { ok: false, reason: "no_food_floor" };
+    }
+    if (!this.buySnack(snackId, 1)) {
+      return { ok: false, reason: "no_coins" };
+    }
+    const outcome = this.feedNeighborSnack(neighborId, snackId);
+    return outcome ? { ok: true, outcome } : { ok: false, reason: "no_neighbor" };
   }
 }
 

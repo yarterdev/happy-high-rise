@@ -384,6 +384,63 @@ export const en = {
   "news.headline.14": "Afternoon bulletin: {name} rated the vibes at {floor} a solid 11 out of 10 acorns.",
   "news.headline.15": "Sweet note: {name} left a tiny paper star on the bulletin board outside {floor}.",
   "news.headline.16": "Mayor Cat's tip of the hour: Say hi to {name} if you pass by {floor} today!",
+
+  // Step 13A: Food Tastes, Pocket Items & Compatibility Tester
+  "personality.cheerful": "Cheerful",
+  "personality.cozy": "Cozy",
+  "personality.curious": "Curious",
+  "personality.artsy": "Artsy",
+  "personality.foodie": "Foodie",
+  "personality.zen": "Zen",
+
+  "snack.snack_latte": "Cozy Latte",
+  "snack.snack_ramen": "Warm Ramen",
+  "snack.snack_donut": "Berry Donut",
+  "snack.snack_matcha": "Matcha Cup",
+  "snack.snack_berry_tart": "Berry Tart",
+
+  "pocket.item_skateboard": "Skateboard",
+  "pocket.item_comic": "Comic Book",
+  "pocket.item_harmonica": "Harmonica",
+  "pocket.item_handheld": "Handheld",
+  "pocket.item_sketchbook": "Sketchbook",
+
+  "quote.favorite": "OH! {snack} is my ALL-TIME FAVORITE! (+2 Lv & +5% Work!)",
+  "quote.like": "Mmm, {snack} hits the spot! (+35 XP)",
+  "quote.dislike": "Whoops, {snack} makes my whiskers wiggle... still cute though!",
+  "quote.worst": "Bleh! {snack} gave me a goofy wobble! No hard feelings!",
+
+  "social.snack_shop": "SNACK SHOP",
+  "social.snack_shop_hint": "Stock treats for your Neighbors' pantry!",
+  "social.buy": "BUY",
+  "social.feed": "TREAT TRAY",
+  "social.pantry_count": "In pantry: {count}",
+  "social.need_food_floor": "Build a Food floor first to buy snacks!",
+  "social.happiness_lv": "Happy Lv.{lv}",
+  "social.fav_bonus": "★ +5% WORK",
+  "social.pocket_items": "POCKET ITEMS",
+  "social.pocket_hint": "Unlocks at Happy Lv.3 / 6 / 10 or Dream Job",
+  "social.pocket_gifted": "{name} got {item}!",
+  "social.fav_towertalk": "{name} just discovered their all-time favorite treat: {snack}!",
+  "social.compat_btn": "COMPAT",
+  "social.compat_title": "COMPATIBILITY TESTER",
+  "social.compat_pick_a": "NEIGHBOR A",
+  "social.compat_pick_b": "NEIGHBOR B",
+  "social.compat_swap": "SWAP",
+  "social.compat_shared": "Shared treats:",
+  "social.compat_need_two": "Welcome at least 2 Neighbors to test compatibility!",
+
+  "compat.tier_soulmates": "Cozy Soulmates",
+  "compat.tier_great": "Great Match",
+  "compat.tier_cozy": "Warm Buddies",
+  "compat.tier_quirky": "Quirky Duo",
+  "compat.tier_opposites": "Playful Opposites",
+
+  "compat.blurb_soulmates": "{a} and {b} practically finish each other's tea orders!",
+  "compat.blurb_great": "{a} and {b} share effortless sunny-day energy.",
+  "compat.blurb_cozy": "{a} and {b} make awesome balcony snack buddies.",
+  "compat.blurb_quirky": "{a} and {b} keep the elevator rides wonderfully silly.",
+  "compat.blurb_opposites": "{a} and {b} disagree on snacks — which makes every hangout funny!",
 } as const;
 
 export type LocaleKey = keyof typeof en;

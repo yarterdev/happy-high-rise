@@ -5,6 +5,7 @@ import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t } from "../systems/I18n";
 import { SkyWeatherSystem } from "../systems/SkyWeatherSystem";
+import { getPocketItemCatalogEntry, SNACK_CATALOG } from "../systems/SocialSystem";
 import { getFloorSynergies } from "../systems/SynergySystem";
 import type { ModalManager } from "./ModalManager";
 
@@ -311,7 +312,15 @@ export function openCommercialInspectModal(options: OpenCommercialInspectOptions
                 if (res.dreamBonusAwarded) {
                   AudioManager.getInstance().playPerfect();
                   AudioManager.getInstance().haptic(15);
-                  showStatus(t("com.dream_reward_toast"));
+                  let msg = t("com.dream_reward_toast");
+                  if (res.giftedPocketItem) {
+                    const pMeta = getPocketItemCatalogEntry(res.giftedPocketItem);
+                    msg += ` • ${t("social.pocket_gifted", {
+                      name: cand.name,
+                      item: t(pMeta.nameKey as Parameters<typeof t>[0]),
+                    })}`;
+                  }
+                  showStatus(msg);
                 } else {
                   AudioManager.getInstance().playTap();
                   AudioManager.getInstance().haptic(8);
@@ -455,6 +464,68 @@ export function openCommercialInspectModal(options: OpenCommercialInspectOptions
     return wrap;
   };
 
+  const renderSnackShop = (): HTMLElement => {
+    const section = document.createElement("div");
+    section.className = "hhr-res-section hhr-snack-shop";
+
+    const lbl = document.createElement("div");
+    lbl.className = "hhr-section-label";
+    lbl.textContent = t("social.snack_shop");
+    section.appendChild(lbl);
+
+    const hint = document.createElement("small");
+    hint.className = "hhr-nbr-sub";
+    hint.textContent = t("social.snack_shop_hint");
+    section.appendChild(hint);
+
+    const list = document.createElement("div");
+    list.className = "hhr-shop-snack-list";
+
+    for (const sItem of SNACK_CATALOG) {
+      const row = document.createElement("div");
+      row.className = "hhr-shop-snack-row";
+      row.dataset.shopSnack = sItem.id;
+
+      const sImg = document.createElement("img");
+      sImg.className = "hhr-shop-snack-img";
+      sImg.src = AssetLoader.resolveAssetUrl(sItem.spritePath);
+      sImg.alt = t(sItem.nameKey as Parameters<typeof t>[0]);
+
+      const info = document.createElement("div");
+      info.className = "hhr-nbr-meta";
+      const nm = document.createElement("strong");
+      nm.textContent = t(sItem.nameKey as Parameters<typeof t>[0]);
+      const owned = document.createElement("small");
+      owned.className = "hhr-nbr-sub";
+      owned.textContent = t("social.pantry_count", { count: gm.getSnackCount(sItem.id) });
+      info.append(nm, owned);
+
+      const buyBtn = document.createElement("button");
+      buyBtn.type = "button";
+      buyBtn.className = "hhr-mini-btn is-green";
+      buyBtn.dataset.buySnack = sItem.id;
+      buyBtn.textContent = `${t("social.buy")} ${sItem.costCoins}c`;
+      buyBtn.addEventListener("click", () => {
+        if (gm.buySnack(sItem.id, 1)) {
+          AudioManager.getInstance().playCoin();
+          AudioManager.getInstance().haptic(8);
+          showStatus(
+            `${t(sItem.nameKey as Parameters<typeof t>[0])} +1`,
+          );
+        } else {
+          AudioManager.getInstance().playError();
+          showStatus(t("res.not_enough_coins", { cost: sItem.costCoins }));
+        }
+      });
+
+      row.append(sImg, info, buyBtn);
+      list.appendChild(row);
+    }
+
+    section.appendChild(list);
+    return section;
+  };
+
   const render = () => {
     const floor = gm.getFloor(floorIndex);
     if (!floor || !gm.isCommercialFloor(floor) || floor.constructionRemainingSec > 0) {
@@ -493,6 +564,9 @@ export function openCommercialInspectModal(options: OpenCommercialInspectOptions
     }
     root.appendChild(renderWorkers(floor));
     root.appendChild(renderTiers(floor));
+    if (floor.type === "food") {
+      root.appendChild(renderSnackShop());
+    }
     root.appendChild(renderUpgrades(floor));
   };
 
