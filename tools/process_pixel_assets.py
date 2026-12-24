@@ -1038,12 +1038,316 @@ def build_contact_sheet_2b(out_path: Path | None = None) -> Path:
     return out_path
 
 
+# Step 12 v1.5 Rooftop & Sub-level specifications
+ROOFTOP_PROP_SPECS: list[tuple[str, int, int, bool, float]] = [
+    ("roof_lights", 160, 20, False, 24.0),
+    ("roof_telescope", 20, 24, True, 32.0),
+    ("roof_koi_fountain", 34, 22, True, 32.0),
+    ("roof_greenhouse", 44, 32, True, 28.0),
+]
+
+SUBLEVEL_CROPS: dict[str, tuple[int, int, int, int]] = {
+    "sub_subway": (0, 120, 1344, 665),
+    "sub_hotspring": (95, 118, 1250, 625),
+    "sub_jazz": (32, 238, 1312, 620),
+    "sub_vault": (60, 118, 1284, 712),
+}
+
+
+def process_rooftop_terrace(src_path: Path, dst_path: Path) -> Image.Image:
+    """
+    Process 180x54px rooftop_terrace.png with transparent upper sky (alpha = 0)
+    so the live SkyWeatherSystem shows straight through behind the terrace!
+    """
+    img = Image.open(src_path).convert("RGBA")
+    # Keep upper pure-white sky (~30% of height) and trim sub-deck brick stub below y=706
+    cropped = img.crop((20, 320, 1324, 706))
+    resized = cropped.resize((180, 54), resample=Image.Resampling.BOX)
+    arr = np.array(resized, dtype=np.uint8)
+    arr[:, :, 3] = 255
+
+    # BFS flood-fill connected near-white sky starting from top row & upper corners
+    h, w, _ = arr.shape
+    visited = np.zeros((h, w), dtype=bool)
+    sky_mask = np.zeros((h, w), dtype=bool)
+    q: deque[tuple[int, int]] = deque()
+
+    def is_sky_white(y: int, x: int) -> bool:
+        r, g, b = int(arr[y, x, 0]), int(arr[y, x, 1]), int(arr[y, x, 2])
+        return r >= 232 and g >= 230 and b >= 225 and (max(r, g, b) - min(r, g, b)) <= 22
+
+    for x in range(w):
+        if is_sky_white(0, x):
+            visited[0, x] = True
+            q.append((0, x))
+    for y in range(min(30, h)):
+        for x in (0, w - 1):
+            if not visited[y, x] and is_sky_white(y, x):
+                visited[y, x] = True
+                q.append((y, x))
+
+    while q:
+        cy, cx = q.popleft()
+        sky_mask[cy, cx] = True
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            ny, nx = cy + dy, cx + dx
+            if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and is_sky_white(ny, nx):
+                visited[ny, nx] = True
+                q.append((ny, nx))
+
+    arr[sky_mask] = (0, 0, 0, 0)
+    arr = quantize_to_cozy_palette(arr)
+
+    # Stamp clean 2px wood / #1a1624 bottom cornice trim at y=52..53
+    arr[52, :, :] = WOOD_TRIM_LIGHT
+    arr[53, :, :] = INK_RGBA
+
+    result = Image.fromarray(arr, mode="RGBA")
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    result.save(dst_path, format="PNG")
+    return result
+
+
+def process_rooftop() -> None:
+    terrace_src = RAW_DIR / "rooftop" / "rooftop_terrace.png"
+    if terrace_src.exists():
+        dst = OUT_DIR / "rooftop" / "rooftop_terrace.png"
+        im = process_rooftop_terrace(terrace_src, dst)
+        trans_px = int(np.sum(np.array(im)[:, :, 3] == 0))
+        pct = 100.0 * trans_px / (180 * 54)
+        print(f"[OK] rooftop/rooftop_terrace.png -> {im.size[0]}x{im.size[1]}px (transparent sky: {trans_px} px / {pct:.1f}%)")
+    else:
+        print(f"[SKIP] Missing raw rooftop_terrace: {terrace_src}")
+
+    for stem, tw, th, align_bottom, tol in ROOFTOP_PROP_SPECS:
+        src = RAW_DIR / "rooftop" / f"{stem}.png"
+        if not src.exists():
+            print(f"[SKIP] Missing raw rooftop prop: {src}")
+            continue
+        dst = OUT_DIR / "rooftop" / f"{stem}.png"
+        if stem == "roof_lights":
+            # Keep glowing warm bulbs crisp without eating soft yellow halos too aggressively
+            im = process_smart_subject(
+                src,
+                dst,
+                tw,
+                th,
+                align_bottom_inside_outline=False,
+                add_outline=True,
+                tolerance=20.0,
+            )
+        else:
+            im = process_smart_subject(
+                src,
+                dst,
+                tw,
+                th,
+                align_bottom_inside_outline=align_bottom,
+                add_outline=True,
+                tolerance=tol,
+            )
+        trans_px = int(np.sum(np.array(im)[:, :, 3] == 0))
+        print(f"[OK] rooftop/{stem}.png -> {im.size[0]}x{im.size[1]}px (trans: {trans_px})")
+
+
+def process_sublevels() -> None:
+    sub_raw = RAW_DIR / "sublevels"
+    if not sub_raw.exists():
+        return
+    for stem, crop_box in SUBLEVEL_CROPS.items():
+        src = sub_raw / f"{stem}.png"
+        if not src.exists():
+            print(f"[SKIP] Missing raw sublevel: {src}")
+            continue
+        img = Image.open(src).convert("RGBA").crop(crop_box)
+        resized = img.resize((180, 54), resample=Image.Resampling.BOX)
+        arr = np.array(resized, dtype=np.uint8)
+        arr[:, :, 3] = 255
+        arr = quantize_to_cozy_palette(arr)
+        # Stamp 2px dark wood / #1a1624 floorboard trim at y = 52..53
+        arr[52, :, :] = WOOD_TRIM_LIGHT
+        arr[53, :, :] = INK_RGBA
+        dst = OUT_DIR / "sublevels" / f"{stem}.png"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        out = Image.fromarray(arr, mode="RGBA")
+        out.save(dst, format="PNG")
+        print(f"[OK] sublevels/{stem}.png -> {out.size[0]}x{out.size[1]}px")
+
+
+def build_contact_sheet_v15(out_path: Path | None = None) -> Path:
+    """
+    Generate public/assets/sprites/_contact_sheet_v15.png in Happy High-Rise's cozy
+    walnut/oak + cream parchment aesthetic showing:
+      - rooftop_terrace.png (2x over checkerboard + composite Night/Golden sky preview)
+      - All 4 transparent rooftop props (2x-4x)
+      - All 4 underground sub-level backgrounds (2x = 360x108px)
+      - All 13 social UI sprites (3 Problem Bubbles, 5 Pocket Items, 5 Snacks @ 4x)
+    """
+    if out_path is None:
+        out_path = OUT_DIR / "_contact_sheet_v15.png"
+
+    sheet_w = 1040
+    sheet_h = 840
+    pad = 18
+    sheet = Image.new("RGBA", (sheet_w, sheet_h), (*hex_to_rgb("#3d251b"), 255))
+    draw = ImageDraw.Draw(sheet)
+
+    font_path = REPO_ROOT / "public" / "assets" / "fonts" / "pixel.ttf"
+    title_font = ImageFont.truetype(str(font_path), 16) if font_path.exists() else ImageFont.load_default()
+    sec_font = ImageFont.truetype(str(font_path), 10) if font_path.exists() else ImageFont.load_default()
+    lbl_font = ImageFont.truetype(str(font_path), 8) if font_path.exists() else ImageFont.load_default()
+
+    oak = (*hex_to_rgb("#824e32"), 255)
+    cream = (*hex_to_rgb("#fff6e5"), 255)
+    parchment = (*hex_to_rgb("#efe5d1"), 255)
+    honey = (*hex_to_rgb("#f7c948"), 255)
+    sage = (*hex_to_rgb("#7bbd66"), 255)
+    ink = INK_RGBA
+
+    draw.rectangle([0, 0, sheet_w - 1, 44], fill=(*hex_to_rgb("#5c3624"), 255))
+    draw.rectangle([0, 44, sheet_w - 1, 46], fill=honey)
+    draw.text((pad, 13), "HAPPY HIGH-RISE — STEP 12 / V1.5 ASSET CONTACT SHEET", fill=honey, font=title_font)
+
+    # 1. Rooftop Terrace (checkerboard + live Night sky composite preview)
+    y_cur = 58
+    draw.text((pad, y_cur), "ROOFTOP TERRACE (180x54PX @ 2X) — CHECKERBOARD & LIVE SKY COMPOSITE", fill=honey, font=sec_font)
+    y_cur += 16
+
+    terrace_p = OUT_DIR / "rooftop" / "rooftop_terrace.png"
+    rw, rh = 360, 108
+    if terrace_p.exists():
+        tim = Image.open(terrace_p).convert("RGBA")
+        trans_px = int(np.sum(np.array(tim)[:, :, 3] == 0))
+        tbig = tim.resize((rw, rh), resample=Image.Resampling.NEAREST)
+
+        # Left: checkerboard proof of transparent upper sky
+        _draw_checkerboard(sheet, pad, y_cur, rw, rh, chk=6)
+        sheet.paste(tbig, (pad, y_cur), tbig)
+        draw.rectangle([pad, y_cur, pad + rw - 1, y_cur + rh - 1], outline=oak, width=2)
+        draw.text((pad, y_cur + rh + 4), f"ROOFTOP_TERRACE.PNG — 180x54PX ({trans_px} TRANSPARENT SKY PX)", fill=parchment, font=lbl_font)
+
+        # Right: composite preview over cozy Night/Golden sky + all 4 unlocked rooftop props!
+        cx0 = pad + rw + 24
+        # 4-band cozy Golden-to-Night sky
+        sky_bands = ["#232c52", "#452766", "#9c2f3b", "#e37c3b"]
+        for bi, col in enumerate(sky_bands):
+            draw.rectangle([cx0, y_cur + bi * 27, cx0 + rw - 1, y_cur + (bi + 1) * 27 - 1], fill=(*hex_to_rgb(col), 255))
+        # Twinkling stars
+        for sx, sy in [(28, 14), (72, 22), (138, 10), (210, 18), (296, 12), (332, 26), (176, 30)]:
+            draw.rectangle([cx0 + sx, y_cur + sy, cx0 + sx + 2, y_cur + sy + 2], fill=cream)
+        sheet.paste(tbig, (cx0, y_cur), tbig)
+        # Layer 4 props at cozy terrace spots
+        for p_name, px, py_bottom in [
+            ("roof_lights", 20, 44),
+            ("roof_telescope", 104, 88),
+            ("roof_koi_fountain", 172, 92),
+            ("roof_greenhouse", 252, 92),
+        ]:
+            pp = OUT_DIR / "rooftop" / f"{p_name}.png"
+            if pp.exists():
+                pim = Image.open(pp).convert("RGBA")
+                pbig = pim.resize((pim.width * 2, pim.height * 2), resample=Image.Resampling.NEAREST)
+                py = y_cur + (py_bottom - pbig.height if p_name != "roof_lights" else 8)
+                sheet.paste(pbig, (cx0 + px, py), pbig)
+        draw.rectangle([cx0, y_cur, cx0 + rw - 1, y_cur + rh - 1], outline=honey, width=2)
+        draw.text((cx0, y_cur + rh + 4), "COMPOSITE PREVIEW: TERRACE + 4 PROPS OVER LIVE SKY", fill=honey, font=lbl_font)
+
+    # 2. Individual Rooftop Props (2x)
+    y_cur += rh + 28
+    draw.text((pad, y_cur), "ROOFTOP PROPS (TRANSPARENT, 2X NEAREST)", fill=honey, font=sec_font)
+    y_cur += 16
+    px = pad
+    for stem, tw, th, _ab, _tol in ROOFTOP_PROP_SPECS:
+        p = OUT_DIR / "rooftop" / f"{stem}.png"
+        card_w = max(140, tw * 2 + 28)
+        card_h = 92
+        draw.rectangle([px, y_cur, px + card_w, y_cur + card_h], fill=(*hex_to_rgb("#2f2738"), 255), outline=oak, width=2)
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            sc = 2 if im.width <= 160 else 1
+            big = im.resize((im.width * sc, im.height * sc), resample=Image.Resampling.NEAREST)
+            bx = px + (card_w - big.width) // 2
+            by = y_cur + 8 + (56 - big.height) // 2
+            _draw_checkerboard(sheet, bx, by, big.width, big.height, chk=4)
+            sheet.paste(big, (bx, by), big)
+            draw.text((px + 8, y_cur + 68), stem.upper(), fill=cream, font=lbl_font)
+            draw.text((px + 8, y_cur + 79), f"{im.width}x{im.height}PX", fill=sage, font=lbl_font)
+        px += card_w + 14
+
+    # 3. Underground Sub-Level Backgrounds (2x = 360x108px, 2x2 grid)
+    y_cur += 108
+    draw.text((pad, y_cur), "UNDERGROUND SUB-LEVELS (180x54PX @ 2X, 2PX FLOORBOARD TRIM)", fill=honey, font=sec_font)
+    y_cur += 16
+    for idx, stem in enumerate(["sub_subway", "sub_hotspring", "sub_jazz", "sub_vault"]):
+        r = idx // 2
+        c = idx % 2
+        x0 = pad + c * (rw + 24)
+        y0 = y_cur + r * (rh + 26)
+        p = OUT_DIR / "sublevels" / f"{stem}.png"
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            big = im.resize((rw, rh), resample=Image.Resampling.NEAREST)
+            sheet.paste(big, (x0, y0), big)
+            draw.rectangle([x0, y0, x0 + rw - 1, y0 + rh - 1], outline=oak, width=2)
+            draw.text((x0, y0 + rh + 4), f"{stem.upper()}.PNG — {im.width}x{im.height}PX", fill=parchment, font=lbl_font)
+
+    # 4. Social UI Sprites (Problem Bubbles, Pocket Items, Snacks @ 4x)
+    y_cur += 2 * (rh + 26) + 12
+    draw.text((pad, y_cur), "SOCIAL UI SPRITES (BUBBLES 12x12, POCKET ITEMS 10x10, SNACKS 12x12 @ 4X)", fill=honey, font=sec_font)
+    y_cur += 18
+    social_items = [
+        ("bubble_orange", "12x12"),
+        ("bubble_blue", "12x12"),
+        ("bubble_pink", "12x12"),
+        ("item_skateboard", "10x10"),
+        ("item_comic", "10x10"),
+        ("item_harmonica", "10x10"),
+        ("item_handheld", "10x10"),
+        ("item_sketchbook", "10x10"),
+        ("snack_latte", "12x12"),
+        ("snack_ramen", "12x12"),
+        ("snack_donut", "12x12"),
+        ("snack_matcha", "12x12"),
+        ("snack_berry_tart", "12x12"),
+    ]
+    sc_w = 72
+    sc_h = 84
+    sx = pad
+    sy = y_cur
+    for stem, dim in social_items:
+        if sx + sc_w > sheet_w - pad:
+            sx = pad
+            sy += sc_h + 10
+        draw.rectangle([sx, sy, sx + sc_w, sy + sc_h], fill=(*hex_to_rgb("#efe5d1"), 255), outline=ink, width=2)
+        p = OUT_DIR / "social" / f"{stem}.png"
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            big = im.resize((im.width * 4, im.height * 4), resample=Image.Resampling.NEAREST)
+            bx = sx + (sc_w - big.width) // 2
+            by = sy + 6 + (50 - big.height) // 2
+            _draw_checkerboard(sheet, bx, by, big.width, big.height, chk=4)
+            sheet.paste(big, (bx, by), big)
+            short = stem.replace("bubble_", "B:").replace("item_", "I:").replace("snack_", "S:")
+            draw.text((sx + 5, sy + 60), short[:10].upper(), fill=ink, font=lbl_font)
+            draw.text((sx + 5, sy + 71), dim.upper(), fill=(*hex_to_rgb("#5c3624"), 255), font=lbl_font)
+        sx += sc_w + 5
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_path, format="PNG")
+    return out_path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Happy High-Rise 48-color pixel asset unifier")
-    parser.add_argument("--only", choices=["animals", "portrait", "floors", "props"], help="Process one group")
+    parser.add_argument(
+        "--only",
+        choices=["animals", "portrait", "floors", "props", "rooftop", "sublevels", "v15"],
+        help="Process one group",
+    )
     parser.add_argument("--all", action="store_true", help="Process all available raw asset groups")
     parser.add_argument("--contact-sheet-2a", action="store_true", help="Generate _contact_sheet_2a.png")
     parser.add_argument("--contact-sheet", action="store_true", help="Generate Step 2B _contact_sheet.png")
+    parser.add_argument("--contact-sheet-v15", action="store_true", help="Generate Step 12 _contact_sheet_v15.png")
     args = parser.parse_args()
 
     if args.only == "animals":
@@ -1056,11 +1360,20 @@ def main() -> None:
         process_floors()
     elif args.only == "props":
         process_props()
+    elif args.only == "rooftop":
+        process_rooftop()
+    elif args.only == "sublevels":
+        process_sublevels()
+    elif args.only == "v15":
+        process_rooftop()
+        process_sublevels()
     elif args.all:
         process_animals()
         process_portrait()
         process_floors()
         process_props()
+        process_rooftop()
+        process_sublevels()
 
     if args.contact_sheet_2a:
         sheet = build_contact_sheet_2a()
@@ -1070,7 +1383,11 @@ def main() -> None:
         sheet = build_contact_sheet_2b()
         print(f"[OK] Contact sheet 2B -> {sheet.relative_to(REPO_ROOT)}")
 
-    if not any([args.only, args.all, args.contact_sheet_2a, args.contact_sheet]):
+    if args.contact_sheet_v15:
+        sheet = build_contact_sheet_v15()
+        print(f"[OK] Contact sheet v1.5 -> {sheet.relative_to(REPO_ROOT)}")
+
+    if not any([args.only, args.all, args.contact_sheet_2a, args.contact_sheet, args.contact_sheet_v15]):
         parser.print_help()
 
 

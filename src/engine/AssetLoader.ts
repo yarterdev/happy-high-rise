@@ -123,6 +123,31 @@ const SPRITE_MANIFEST: ReadonlyArray<readonly [string, string]> = [
   ["umbrella_tiny", "icons/umbrella_tiny.png"],
   ["vip_crown", "icons/vip_crown.png"],
   ["wrench", "icons/wrench.png"],
+  // Rooftop (5, v1.5)
+  ["rooftop_terrace", "rooftop/rooftop_terrace.png"],
+  ["roof_lights", "rooftop/roof_lights.png"],
+  ["roof_telescope", "rooftop/roof_telescope.png"],
+  ["roof_koi_fountain", "rooftop/roof_koi_fountain.png"],
+  ["roof_greenhouse", "rooftop/roof_greenhouse.png"],
+  // Sub-Levels (4, v1.5)
+  ["sub_subway", "sublevels/sub_subway.png"],
+  ["sub_hotspring", "sublevels/sub_hotspring.png"],
+  ["sub_jazz", "sublevels/sub_jazz.png"],
+  ["sub_vault", "sublevels/sub_vault.png"],
+  // Social UI (13, v1.5)
+  ["bubble_orange", "social/bubble_orange.png"],
+  ["bubble_blue", "social/bubble_blue.png"],
+  ["bubble_pink", "social/bubble_pink.png"],
+  ["item_skateboard", "social/item_skateboard.png"],
+  ["item_comic", "social/item_comic.png"],
+  ["item_harmonica", "social/item_harmonica.png"],
+  ["item_handheld", "social/item_handheld.png"],
+  ["item_sketchbook", "social/item_sketchbook.png"],
+  ["snack_latte", "social/snack_latte.png"],
+  ["snack_ramen", "social/snack_ramen.png"],
+  ["snack_donut", "social/snack_donut.png"],
+  ["snack_matcha", "social/snack_matcha.png"],
+  ["snack_berry_tart", "social/snack_berry_tart.png"],
 ] as const;
 
 /**
