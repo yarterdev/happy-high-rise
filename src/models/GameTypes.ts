@@ -239,6 +239,7 @@ export interface SaveState {
   minigamesCompleted: number;
   vipsDelivered: number;
   tutorialStep: number;
+  tutorialCompleted: boolean;
   unlockedHats: HatId[];
   unlockedDecor: DecorId[];
   floors: FloorData[];

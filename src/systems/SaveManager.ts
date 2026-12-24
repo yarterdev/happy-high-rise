@@ -177,8 +177,13 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
         : 0,
     tutorialStep:
       typeof src.tutorialStep === "number" && Number.isFinite(src.tutorialStep)
-        ? Math.max(0, Math.floor(src.tutorialStep))
+        ? Math.max(0, Math.min(6, Math.floor(src.tutorialStep)))
         : 0,
+    tutorialCompleted:
+      typeof src.tutorialCompleted === "boolean"
+        ? src.tutorialCompleted
+        : migratedFloors.some((f) => f.floorIndex >= 1) ||
+          (typeof src.tutorialStep === "number" && src.tutorialStep >= 3),
     unlockedHats: unlockedHats.length > 0 ? unlockedHats : base.unlockedHats,
     unlockedDecor,
     floors: migratedFloors,

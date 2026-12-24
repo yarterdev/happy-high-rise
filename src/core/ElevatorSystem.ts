@@ -377,7 +377,7 @@ export class ElevatorSystem {
     }
   }
 
-  private isControlsVisible(): boolean {
+  public isControlsVisible(): boolean {
     return this.controlsOpen && this.activePassenger !== null && this.canDriveActivePassenger();
   }
 
@@ -472,9 +472,11 @@ export class ElevatorSystem {
    *   when the cab is idle/unstarted at Lobby and no other modal is open.
    */
   public spawnPassenger(forceVip = false, forcedVipType?: VipType): QueuePassenger | null {
+    const gmState = GameManager.getInstance().getState();
+    const vipQuiet = !gmState.tutorialCompleted && gmState.tutorialStep < 4;
     const vipMult = GameManager.getInstance().getRooftopVipRateMultiplier();
     const vipChance = (this.isHotStreak() ? 0.3 : 0.15) * vipMult;
-    const wantsVip = forceVip || Math.random() < vipChance;
+    const wantsVip = forceVip || (!vipQuiet && Math.random() < vipChance);
 
     if (wantsVip) {
       if (this.vipQueue.length >= MAX_VIP_QUEUE_SIZE) {
@@ -1108,7 +1110,9 @@ export class ElevatorSystem {
 
     // Spawn timer (8–14s): VIPs fill up to 5 Lobby slots; regular spawns when none waiting/aboard
     const canSpawnRegular = !this.regularWaiting && !(this.activePassenger && !this.activePassenger.isVip);
-    const canSpawnVip = this.vipQueue.length < MAX_VIP_QUEUE_SIZE;
+    const canSpawnVip =
+      (gm.getState().tutorialCompleted || gm.getState().tutorialStep >= 4) &&
+      this.vipQueue.length < MAX_VIP_QUEUE_SIZE;
     if (canSpawnRegular || canSpawnVip) {
       this.spawnTimerSec -= dtSec;
       if (this.spawnTimerSec <= 0) {

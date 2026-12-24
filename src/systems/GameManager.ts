@@ -76,69 +76,10 @@ type EventListener<K extends EventKey> = (payload: GameEventMap[K]) => void;
 
 export function createStarterState(): SaveState {
   const now = Date.now();
-  const cafeFloorId = "floor_whisker_cafe";
-  const aptFloorId = "floor_cozy_paw_apts";
+  const starterNeighbors: NeighborData[] = [];
 
-  const starterNeighbors: NeighborData[] = [
-    {
-      id: "nbr_miso",
-      name: "Miso",
-      species: "cat_orange",
-      hatId: "none",
-      homeFloorIndex: 1,
-      workFloorIndex: 2,
-      workSlotIndex: 0,
-      dreamJobFloorId: cafeFloorId,
-      dreamJobActive: true,
-      dreamJobRewarded: true,
-      relationshipStatus: "roommates",
-      partnerId: null,
-      skills: {
-        food: 8,
-        service: 4,
-        recreation: 6,
-        retail: 5,
-        entertainment: 7,
-      },
-      personality: "foodie",
-      tasteProfile: generateTasteProfile("nbr_miso"),
-      happinessLevel: 1,
-      happinessXp: 0,
-      favoriteWorkBonus: 0,
-      pocketItems: ["item_harmonica"],
-      activeProblem: null,
-      harmonyBoostUntilMs: 0,
-    },
-    {
-      id: "nbr_biscuit",
-      name: "Biscuit",
-      species: "shiba",
-      hatId: "none",
-      homeFloorIndex: 1,
-      workFloorIndex: null,
-      workSlotIndex: null,
-      dreamJobFloorId: "floor_paw_laundromat",
-      dreamJobActive: false,
-      relationshipStatus: "roommates",
-      partnerId: null,
-      skills: {
-        food: 5,
-        service: 9,
-        recreation: 5,
-        retail: 6,
-        entertainment: 4,
-      },
-      personality: "cozy",
-      tasteProfile: generateTasteProfile("nbr_biscuit"),
-      happinessLevel: 1,
-      happinessXp: 0,
-      favoriteWorkBonus: 0,
-      pocketItems: [],
-      activeProblem: null,
-      harmonyBoostUntilMs: 0,
-    },
-  ];
-
+  // Fresh-start tower: Arrivals Lobby (0) plus starter basement (-1) so downward Sub-Levels
+  // connect cleanly without a gap. No pre-built Residential or Commercial floors!
   const floors: FloorData[] = [
     {
       id: "floor_cargo_bay",
@@ -174,77 +115,6 @@ export function createStarterState(): SaveState {
       level: 1,
       coupleBonusActive: false,
     },
-    {
-      id: aptFloorId,
-      floorIndex: 1,
-      type: "residential",
-      name: "COZY PAW APTS",
-      spriteKey: "floor_apt_wood",
-      residentIds: ["nbr_miso", "nbr_biscuit"],
-      workerIds: [null, null, null],
-      decor: { wall: null, floor: null, accent: null },
-      stockTiers: [],
-      constructionRemainingSec: 0,
-      constructionTotalSec: 0,
-      hasManager: false,
-      autoStockEnabled: false,
-      level: 1,
-      coupleBonusActive: false,
-    },
-    {
-      id: cafeFloorId,
-      floorIndex: 2,
-      type: "food",
-      name: "WHISKER CAFE",
-      spriteKey: "floor_food",
-      residentIds: [],
-      workerIds: ["nbr_miso", null, null],
-      decor: { wall: null, floor: null, accent: null },
-      stockTiers: [
-        {
-          tier: 1,
-          name: "Latte & Croissant",
-          restockCost: 45,
-          unitValue: 2,
-          maxQuantity: 120,
-          currentQuantity: 120,
-          restockDurationSec: 12,
-          restockRemainingSec: 0,
-          restocking: false,
-          qualityMultiplier: 1.0,
-        },
-        {
-          tier: 2,
-          name: "Berry Tart",
-          restockCost: 110,
-          unitValue: 4,
-          maxQuantity: 180,
-          currentQuantity: 0,
-          restockDurationSec: 25,
-          restockRemainingSec: 0,
-          restocking: false,
-          qualityMultiplier: 1.0,
-        },
-        {
-          tier: 3,
-          name: "Matcha Cake",
-          restockCost: 240,
-          unitValue: 7,
-          maxQuantity: 240,
-          currentQuantity: 0,
-          restockDurationSec: 45,
-          restockRemainingSec: 0,
-          restocking: false,
-          qualityMultiplier: 1.0,
-        },
-      ],
-      constructionRemainingSec: 0,
-      constructionTotalSec: 0,
-      hasManager: false,
-      autoStockEnabled: false,
-      level: 1,
-      coupleBonusActive: false,
-    },
   ];
 
   const welcomePost: TowerTalkPost = {
@@ -260,14 +130,15 @@ export function createStarterState(): SaveState {
   return {
     schemaVersion: SCHEMA_VERSION,
     savedAtMs: now,
-    coins: BigNumber.fromNumber(2500).toJSON(),
+    coins: BigNumber.fromNumber(3000).toJSON(),
     crystals: 15,
-    totalCoinsEarned: BigNumber.fromNumber(2500).toJSON(),
+    totalCoinsEarned: BigNumber.fromNumber(3000).toJSON(),
     elevatorSpeedLevel: 1,
     elevatorDeliveries: 0,
     minigamesCompleted: 0,
     vipsDelivered: 0,
     tutorialStep: 0,
+    tutorialCompleted: false,
     unlockedHats: ["none", "hat_leaf"],
     unlockedDecor: ["poster_retro"],
     floors,
@@ -331,6 +202,9 @@ export class GameManager {
   private readonly initialSavedAtMs: number;
   public readonly saveManager: SaveManager;
   private readonly listeners = new Map<EventKey, Set<EventListener<never>>>();
+  private tutorialReplaying = false;
+  private tutorialReplayStep = 0;
+  private tutorialSubOrVipTried = false;
 
   private constructor() {
     this.saveManager = new SaveManager(
@@ -732,7 +606,9 @@ export class GameManager {
     }
 
     const nextIndex = this.getMaxFloorIndex() + 1;
-    const totalSec = BigNumber.constructionSeconds(builtCount);
+    const isTutorialStarterBuild =
+      !this.state.tutorialCompleted && this.state.tutorialStep <= 2 && builtCount <= 1;
+    const totalSec = isTutorialStarterBuild ? 0 : BigNumber.constructionSeconds(builtCount);
 
     let name: string;
     let floorId = `floor_${category}_${nextIndex}_${Date.now()}`;
@@ -823,6 +699,7 @@ export class GameManager {
 
     this.state.floors.push(newFloor);
     this.checkAchievements();
+    this.evaluateTutorialProgress();
     this.emit("floorAdded", newFloor);
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
@@ -1185,6 +1062,7 @@ export class GameManager {
 
     this.recomputeCoupleBonuses();
     this.checkAchievements();
+    this.evaluateTutorialProgress();
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
     return { ok: true, dreamBonusAwarded, giftedPocketItem };
@@ -1226,6 +1104,7 @@ export class GameManager {
 
     stockTier.restocking = true;
     stockTier.restockRemainingSec = stockTier.restockDurationSec;
+    this.evaluateTutorialProgress();
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
     return true;
@@ -1327,6 +1206,7 @@ export class GameManager {
     }
 
     this.checkAchievements();
+    this.evaluateTutorialProgress();
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
     return true;
@@ -1656,26 +1536,115 @@ export class GameManager {
     return target ?? null;
   }
 
+  public isTutorialActive(): boolean {
+    return !this.state.tutorialCompleted || this.tutorialReplaying;
+  }
+
+  public isTutorialReplay(): boolean {
+    return this.tutorialReplaying;
+  }
+
+  public getActiveTutorialStep(): number {
+    if (this.tutorialReplaying) return this.tutorialReplayStep;
+    return this.state.tutorialStep;
+  }
+
+  public startTutorialReplay(): void {
+    this.tutorialReplaying = true;
+    this.tutorialReplayStep = 0;
+    this.emit("stateChanged", this.state);
+  }
+
+  public exitTutorialReplay(): void {
+    if (!this.tutorialReplaying) return;
+    this.tutorialReplaying = false;
+    this.tutorialReplayStep = 0;
+    this.emit("stateChanged", this.state);
+  }
+
+  public advanceReplayStep(): void {
+    if (!this.tutorialReplaying) return;
+    if (this.tutorialReplayStep >= 5) {
+      this.exitTutorialReplay();
+      return;
+    }
+    this.tutorialReplayStep += 1;
+    this.emit("stateChanged", this.state);
+  }
+
   public setTutorialStep(step: number): void {
-    const next = Math.max(0, Math.min(3, Math.floor(step)));
-    if (this.state.tutorialStep === next) return;
+    const next = Math.max(0, Math.min(6, Math.floor(step)));
+    if (this.state.tutorialStep === next && (next < 6 || this.state.tutorialCompleted)) return;
     this.state.tutorialStep = next;
+    if (next >= 6) {
+      this.state.tutorialCompleted = true;
+      this.tutorialReplaying = false;
+    }
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
   }
 
+  public completeTutorial(): void {
+    this.state.tutorialStep = 6;
+    this.state.tutorialCompleted = true;
+    this.tutorialReplaying = false;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+  }
+
+  public resetTutorial(): void {
+    this.state.tutorialStep = 0;
+    this.state.tutorialCompleted = false;
+    this.tutorialReplaying = false;
+    this.tutorialSubOrVipTried = false;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+  }
+
+  public notifySubLevelOrVipTried(): void {
+    this.tutorialSubOrVipTried = true;
+    if (!this.state.tutorialCompleted && this.state.tutorialStep === 4) {
+      this.setTutorialStep(5);
+    }
+  }
+
+  public notifyHelpOpened(): void {
+    if (!this.state.tutorialCompleted && this.state.tutorialStep === 5) {
+      this.completeTutorial();
+    }
+  }
+
   public evaluateTutorialProgress(): void {
-    if (this.state.tutorialStep >= 3) return;
-    if (this.state.tutorialStep === 0 && this.state.elevatorDeliveries >= 1) {
+    if (this.state.tutorialCompleted) return;
+    const step = this.state.tutorialStep;
+    const hasResidential = this.state.floors.some(
+      (f) => f.type === "residential" && f.floorIndex >= 1,
+    );
+    const hasStaffedCommercial = this.state.floors.some(
+      (f) => this.isCommercialFloor(f) && f.workerIds.some((w) => w !== null),
+    );
+    const hasStockedItem =
+      this.state.minigamesCompleted >= 1 ||
+      this.state.floors.some(
+        (f) =>
+          this.isCommercialFloor(f) &&
+          f.stockTiers.some((st) => st.currentQuantity > 0 || st.restocking),
+      );
+    const triedSubOrVip =
+      this.tutorialSubOrVipTried ||
+      this.state.vipsDelivered >= 1 ||
+      (this.state.subLevels?.unlockedSubLevels.length ?? 0) >= 1;
+
+    if (step === 0 && hasResidential) {
       this.setTutorialStep(1);
-    } else if (
-      this.state.tutorialStep === 1 &&
-      (this.state.minigamesCompleted >= 1 ||
-        this.state.neighbors.filter((n) => n.workFloorIndex !== null).length >= 2)
-    ) {
+    } else if (step === 1 && (this.state.elevatorDeliveries >= 1 || this.state.neighbors.length >= 1)) {
       this.setTutorialStep(2);
-    } else if (this.state.tutorialStep === 2 && this.getBuiltFloorCount() >= 3) {
+    } else if (step === 2 && hasStaffedCommercial) {
       this.setTutorialStep(3);
+    } else if (step === 3 && hasStockedItem) {
+      this.setTutorialStep(4);
+    } else if (step === 4 && triedSubOrVip) {
+      this.setTutorialStep(5);
     }
   }
 
@@ -2777,6 +2746,7 @@ export class GameManager {
       floorIndex: spec.floorIndex,
     });
 
+    this.notifySubLevelOrVipTried();
     this.emit("floorAdded", floor);
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();

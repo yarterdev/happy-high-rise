@@ -3547,4 +3547,170 @@ body.large-text #modal-root {
   image-rendering: pixelated;
 }
 
+/* =====================================================================
+ * Step 14.5: Help & FAQ Handbook Modal & ? Header Button (Cozy Theme)
+ * ===================================================================== */
+.hhr-util-help-btn {
+  font-family: inherit;
+  font-size: 0.78em;
+  font-weight: 700;
+  color: var(--walnut-wood);
+  line-height: 1;
+}
 
+.hhr-util-help-btn.is-tutorial-spotlight {
+  position: relative;
+  z-index: 20;
+  background: linear-gradient(180deg, #fff3c7 0%, var(--honey-gold) 100%);
+  color: var(--espresso-ink);
+  border-color: var(--ink-outline);
+  box-shadow:
+    0 0 0 2px #fff6e5,
+    0 0 0 4px #f7c948,
+    0 0 12px rgba(247, 201, 72, 0.9);
+  animation: hhr-help-pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes hhr-help-pulse {
+  from {
+    transform: scale(1);
+    box-shadow:
+      0 0 0 2px #fff6e5,
+      0 0 0 4px #f7c948,
+      0 0 8px rgba(247, 201, 72, 0.75);
+  }
+  to {
+    transform: scale(1.08);
+    box-shadow:
+      0 0 0 2px #f7c948,
+      0 0 0 5px #fff6e5,
+      0 0 14px rgba(247, 201, 72, 1);
+  }
+}
+
+.hhr-settings-help-btn {
+  width: 100%;
+  min-height: calc(28px * var(--ui-scale));
+  font-size: 0.7em;
+}
+
+.hhr-help-modal {
+  display: flex;
+  flex-direction: column;
+  gap: calc(7px * var(--ui-scale));
+}
+
+.hhr-help-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+}
+
+.hhr-help-q-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+  background: linear-gradient(180deg, var(--honey-hi) 0%, var(--honey-gold) 100%);
+  border: 2px solid var(--ink-outline);
+  border-radius: 3px;
+  color: var(--espresso-ink);
+  font-size: 0.74em;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.hhr-help-replay-btn {
+  width: 100%;
+  min-height: calc(28px * var(--ui-scale));
+  font-size: 0.7em;
+}
+
+.hhr-help-sub {
+  margin: 0;
+  font-size: 0.58em;
+  color: var(--espresso-muted);
+  line-height: 1.35;
+}
+
+.hhr-help-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5px * var(--ui-scale));
+}
+
+.hhr-help-acc {
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-wood);
+  border-radius: 5px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 #fffdf7;
+}
+
+.hhr-help-acc.is-open {
+  border-color: var(--walnut-wood);
+  background: #fffdf7;
+}
+
+.hhr-help-acc-head {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale)) calc(7px * var(--ui-scale));
+  background: linear-gradient(180deg, var(--parchment-card) 0%, var(--parchment-mid) 100%);
+  border: none;
+  color: var(--espresso-ink);
+  font-family: inherit;
+  font-size: 0.64em;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hhr-help-acc.is-open .hhr-help-acc-head {
+  background: linear-gradient(180deg, #fff3c7 0%, #f1dcb1 100%);
+  border-bottom: 1px solid var(--oak-wood);
+}
+
+.hhr-help-acc-head img {
+  width: calc(14px * var(--ui-scale));
+  height: calc(14px * var(--ui-scale));
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.hhr-help-acc-title {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+
+.hhr-help-acc-caret {
+  font-size: 0.9em;
+  color: var(--walnut-wood);
+  flex-shrink: 0;
+  padding-left: calc(4px * var(--ui-scale));
+}
+
+.hhr-help-acc-body {
+  padding: calc(6px * var(--ui-scale)) calc(8px * var(--ui-scale)) calc(7px * var(--ui-scale));
+}
+
+.hhr-help-acc-body ul {
+  margin: 0;
+  padding-left: calc(14px * var(--ui-scale));
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.hhr-help-acc-body li {
+  font-size: 0.58em;
+  line-height: 1.38;
+  color: var(--espresso-ink);
+  overflow-wrap: break-word;
+}

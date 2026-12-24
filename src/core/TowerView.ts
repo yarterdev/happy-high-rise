@@ -55,7 +55,7 @@ import {
 import { openResidentialInspectModal } from "../ui/ResidentialInspectModal";
 import { openRooftopModal } from "../ui/RooftopModal";
 import { openStoreSubMenu } from "../ui/StoreSubMenu";
-import { TutorialOverlay } from "../ui/TutorialOverlay";
+import { TutorialOverlay, type TutorialTargetContext } from "../ui/TutorialOverlay";
 import { openVipChoiceModal, openVipDropConfirmModal } from "../ui/VipChoiceModal";
 import { ElevatorSystem, MAX_VIP_QUEUE_SIZE } from "./ElevatorSystem";
 import { RooftopView } from "./RooftopView";
@@ -129,6 +129,7 @@ export class TowerView {
   private newsFlashTimerSec = 480; // ~8 min active play between automatic broadcasts
   private newsMilestonePending = false;
   private lastBuiltMilestone = 0;
+  private lastTutorialStep = -1;
 
   // World-space floating ADD LEVEL button sits above the Living Rooftop Terrace (see getAddLevelButtonRect)
 
@@ -221,7 +222,9 @@ export class TowerView {
       onStartRestock: (floorIndex, tier) => this.startRestockMinigame(floorIndex, tier),
       onToggleElevatorControls: () => this.elevatorSystem.toggleControlsFromHud(),
       onBoardVip: () => {
-        if (!this.elevatorSystem.boardVip(0)) {
+        if (this.elevatorSystem.boardVip(0)) {
+          GameManager.getInstance().notifySubLevelOrVipTried();
+        } else {
           this.showToast(t("hud.arrivals_pan"));
         }
       },
@@ -386,10 +389,13 @@ export class TowerView {
           AudioManager.getInstance().playTap();
           return true;
         }
-        if (this.hud.handleTap(pt, this.elevatorSystem, () => this.snapAndExitPhotoMode())) {
-          return true;
+        // Step 14.5: Let TutorialOverlay gate taps outside the live spotlight cutout
+        if (!this.hud.isPhotoMode() && this.activeMinigame === null) {
+          if (this.tutorial.handleTap(pt, this.getTutorialTargetContext())) {
+            return true;
+          }
         }
-        return this.tutorial.handleTap(pt);
+        return this.hud.handleTap(pt, this.elevatorSystem, () => this.snapAndExitPhotoMode());
       }),
     );
 
@@ -572,6 +578,7 @@ export class TowerView {
         this.flashTimerSec = 0.22;
 
         if (floor.floorIndex === -5) {
+          gm.notifySubLevelOrVipTried();
           const claim = gm.claimVaultDaily();
           if (claim) {
             AudioManager.getInstance().playPerfect();
@@ -596,6 +603,7 @@ export class TowerView {
           return true;
         }
         if (floor.floorIndex < -1) {
+          gm.notifySubLevelOrVipTried();
           const key =
             floor.floorIndex === -2
               ? "sublevel.subway.desc"
@@ -603,6 +611,11 @@ export class TowerView {
                 ? "sublevel.hotspring.desc"
                 : "sublevel.jazz.desc";
           this.showToast(`${floor.name}: ${t(key as Parameters<typeof t>[0])}`);
+          return true;
+        }
+        if (floor.type === "cargo_bay") {
+          gm.notifySubLevelOrVipTried();
+          this.showToast(`${floor.name}: ${t("sublevel.jump_tag")}`);
           return true;
         }
 
@@ -616,7 +629,7 @@ export class TowerView {
           return true;
         }
 
-        if (floor.type !== "cargo_bay" && floor.type !== "lobby") {
+        if (floor.type !== "lobby") {
           openFloorRenameModal({
             modalManager: this.modalManager,
             floorIndex: floor.floorIndex,
@@ -871,7 +884,30 @@ export class TowerView {
 
     this.bountyPulseSec += dtSec;
     this.bubblePulseSec += dtSec;
+    this.tutorial.update(dtSec);
     const gmCheck = GameManager.getInstance();
+    if (gmCheck.isTutorialActive() && !gmCheck.isTutorialReplay()) {
+      const curStep = gmCheck.getActiveTutorialStep();
+      if (curStep !== this.lastTutorialStep) {
+        this.lastTutorialStep = curStep;
+        if (curStep === 0) {
+          this.camera.panToRooftop();
+        } else if (curStep === 1) {
+          this.camera.panToFloor(0);
+        } else if (curStep === 2) {
+          const com = gmCheck.getState().floors.find((f) => gmCheck.isCommercialFloor(f));
+          if (com) this.camera.panToFloor(com.floorIndex);
+          else this.camera.panToRooftop();
+        } else if (curStep === 3) {
+          const com = gmCheck.getState().floors.find((f) => gmCheck.isCommercialFloor(f));
+          if (com) this.camera.panToFloor(com.floorIndex);
+        } else if (curStep === 4) {
+          this.camera.panToFloor(-1);
+        }
+      }
+    } else {
+      this.lastTutorialStep = -1;
+    }
     if (!gmCheck.getActiveBountyTarget() && gmCheck.getState().neighbors.length >= 3) {
       this.bountyTimerSec -= dtSec;
       if (this.bountyTimerSec <= 0) {
@@ -1001,6 +1037,7 @@ export class TowerView {
     }
     this.newsFlashTimerSec -= dtSec;
     const canShowNews =
+      gm.getState().tutorialCompleted &&
       gm.getState().settings.newsFlashEnabled &&
       !this.modalManager.isOpen() &&
       this.activeMinigame === null &&
@@ -1233,8 +1270,12 @@ export class TowerView {
     // 10. 1:1 Canvas HUD (Top bar, Mayor Cat portrait, 5-button Action Tray at y=334, Bottom bar)
     this.hud.render(ctx, this.elevatorSystem);
 
-    // 11. Non-intrusive 3-step Mayor Cat onboarding banner (new saves only)
-    this.tutorial.render(ctx, photoActive || this.activeMinigame !== null);
+    // 11. Step 14.5 Mandatory 6-step Mayor Cat spotlight tutorial (or Help Replay)
+    this.tutorial.render(
+      ctx,
+      this.getTutorialTargetContext(),
+      photoActive || this.activeMinigame !== null || this.modalManager.isOpen(),
+    );
 
     // 12. Wrapped transient toast banner (5.5s, tap-to-dismiss, zero truncation)
     if (this.toastText && this.toastTimerSec > 0 && !photoActive) {
@@ -1288,6 +1329,73 @@ export class TowerView {
     if (this.activeMinigame) {
       this.activeMinigame.render(ctx);
     }
+  }
+
+  private getTutorialTargetContext(): TutorialTargetContext {
+    const gm = GameManager.getInstance();
+    const isOnScreen = (r: Rect): boolean =>
+      r.y + r.h >= TOP_HUD_HEIGHT && r.y <= VIEWPORT_H - BOTTOM_HUD_HEIGHT;
+
+    const addRect = this.getAddLevelButtonRect();
+    const addLevelRect = isOnScreen(addRect) ? addRect : null;
+
+    // Step 1: Elevator Lift button on Action Tray, OR revealed Up/Down controls panel + cab
+    const trayItems = this.hud.getActionTrayItems();
+    const liftTray = trayItems.find((i) => i.kind === "elevator");
+    const vipTray = trayItems.find((i) => i.kind === "vip");
+    let liftRect: Rect | null = null;
+    if (this.elevatorSystem.isControlsVisible()) {
+      liftRect = { x: 2, y: 174, w: 88, h: 120 };
+    } else if (liftTray) {
+      liftRect = liftTray.rect;
+    } else {
+      const lobbySy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(0));
+      const cabRect: Rect = { x: 2, y: Math.round(lobbySy + 18), w: 32, h: 48 };
+      if (isOnScreen(cabRect)) liftRect = cabRect;
+    }
+
+    // Step 2 & 3: First built Commercial floor + its right-side yellow stock box
+    const comFloor = gm.getState().floors.find(
+      (f) => gm.isCommercialFloor(f) && f.constructionRemainingSec <= 0,
+    );
+    let commercialFloorRect: Rect | null = null;
+    let stockBoxRect: Rect | null = null;
+    if (comFloor) {
+      const sy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(comFloor.floorIndex));
+      const fr: Rect = { x: SHAFT_WIDTH, y: sy, w: FLOOR_WIDTH, h: 68 };
+      if (isOnScreen(fr)) {
+        commercialFloorRect = fr;
+        const sb: Rect = { x: SHAFT_WIDTH + FLOOR_WIDTH - 24, y: sy + 20, w: 22, h: 24 };
+        stockBoxRect = sb;
+      }
+    }
+
+    // Step 4: VIP tray button if waiting, otherwise EXCAVATE plaque or Sub-Level -1
+    let subOrVipRect: Rect | null = null;
+    if (vipTray) {
+      subOrVipRect = vipTray.rect;
+    } else {
+      const nextSub = gm.getNextExcavateSubLevel();
+      if (nextSub) {
+        const exc = this.getExcavateButtonRect(gm.getMinFloorIndex());
+        if (isOnScreen(exc)) subOrVipRect = exc;
+      }
+      if (!subOrVipRect) {
+        const subSy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(-1));
+        const subR: Rect = { x: SHAFT_WIDTH, y: subSy, w: FLOOR_WIDTH, h: 68 };
+        if (isOnScreen(subR)) subOrVipRect = subR;
+      }
+    }
+
+    return {
+      addLevelRect,
+      liftRect,
+      hasCommercialFloor: Boolean(comFloor),
+      commercialFloorRect,
+      stockBoxRect,
+      subOrVipRect,
+      menuBtnRect: this.hud.getRects().menuBtn,
+    };
   }
 
   private getAddLevelButtonRect(): Rect {

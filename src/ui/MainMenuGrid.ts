@@ -10,6 +10,7 @@ import { getFloorSynergies } from "../systems/SynergySystem";
 import { openCompatibilityModal } from "./CompatibilityModal";
 import { openDevCheatModal } from "./DevCheatModal";
 import { DevComboTracker } from "./DevComboTracker";
+import { openHelpModal } from "./HelpModal";
 import type { ModalManager } from "./ModalManager";
 import { openStoreSubMenu } from "./StoreSubMenu";
 
@@ -221,6 +222,26 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
       return btn;
     };
 
+    const helpBtn = document.createElement("button");
+    helpBtn.type = "button";
+    const highlightHelp =
+      !state.tutorialCompleted && state.tutorialStep === 5;
+    helpBtn.className = `hhr-util-btn hhr-util-help-btn${highlightHelp ? " is-tutorial-spotlight" : ""}`;
+    helpBtn.dataset.utilTab = "help";
+    helpBtn.setAttribute("aria-label", t("help.button_label"));
+    helpBtn.title = t("help.button_label");
+    helpBtn.textContent = "?";
+    helpBtn.addEventListener("click", () => {
+      AudioManager.getInstance().playTap();
+      const wasMandatoryStep5 = !gm.getState().tutorialCompleted && gm.getState().tutorialStep === 5;
+      openHelpModal({ modalManager });
+      if (wasMandatoryStep5) {
+        AudioManager.getInstance().playPerfect();
+        onToast?.(t("tut.done_toast"));
+      }
+      renderTopBar();
+    });
+
     utils.append(
       makeUtilBtn(
         "achievements",
@@ -230,6 +251,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
       ),
       makeUtilBtn("quick_jump", "assets/sprites/icons/keyhole.png", t("menu.quick_jump")),
       makeUtilBtn("settings", "assets/sprites/icons/wrench.png", t("menu.settings")),
+      helpBtn,
     );
 
     const floorPill = document.createElement("div");
@@ -1178,6 +1200,17 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     heroText.append(heroTitle, heroVer);
     aboutHead.append(mayorImg, heroText);
     bodyEl.appendChild(aboutHead);
+
+    const helpSettingsBtn = document.createElement("button");
+    helpSettingsBtn.type = "button";
+    helpSettingsBtn.className = "hhr-mini-btn is-amber hhr-settings-help-btn";
+    helpSettingsBtn.dataset.action = "open-help";
+    helpSettingsBtn.textContent = `?  ${t("help.button_label")}`;
+    helpSettingsBtn.addEventListener("click", () => {
+      AudioManager.getInstance().playTap();
+      openHelpModal({ modalManager });
+    });
+    bodyEl.appendChild(helpSettingsBtn);
 
     // Language EN / ES / FR live switcher
     const langLbl = document.createElement("div");

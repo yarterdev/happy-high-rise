@@ -289,9 +289,33 @@ export function openDevCheatModal(options: DevCheatModalOptions): void {
     });
   };
 
+  const tutToggleBtn = document.createElement("button");
+  tutToggleBtn.type = "button";
+  tutToggleBtn.className = "hhr-dev-btn is-sage";
+  tutToggleBtn.dataset.devAction = "toggle-tutorial";
+  const syncTutLabel = () => {
+    tutToggleBtn.textContent = gm.getState().tutorialCompleted
+      ? "Reset Tutorial"
+      : "Complete Tutorial";
+  };
+  syncTutLabel();
+  tutToggleBtn.addEventListener("click", () => {
+    if (gm.getState().tutorialCompleted) {
+      gm.resetTutorial();
+      audio.playTap();
+      setStatus("Tutorial reset to Step 1/6!");
+    } else {
+      gm.completeTutorial();
+      audio.playPerfect();
+      setStatus("Tutorial marked completed!");
+    }
+    syncTutLabel();
+  });
+
   saveSec.grid.append(
     makeBtn("Simulate Offline +2h", "offline-2h", "honey", () => simOffline(7200, "Offline +2h")),
     makeBtn("Simulate Offline +8h", "offline-8h", "honey", () => simOffline(28800, "Offline +8h")),
+    tutToggleBtn,
     hardResetBtn,
   );
 
