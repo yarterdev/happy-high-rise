@@ -3714,3 +3714,10 @@ body.large-text #modal-root {
   color: var(--espresso-ink);
   overflow-wrap: break-word;
 }
+
+.hhr-build-option.is-locked {
+  opacity: 0.42;
+  filter: grayscale(0.6);
+  cursor: not-allowed;
+  pointer-events: none;
+}

@@ -305,6 +305,20 @@ export class ElevatorSystem {
     return this.activePassenger !== null && this.state !== "idle";
   }
 
+  /** True strictly while the cab is actively closing doors, moving, settling, or unloading (not parked waiting at Lobby). */
+  public isActivelyRiding(): boolean {
+    return (
+      this.state === "doors_closing" ||
+      this.state === "riding" ||
+      this.state === "settling" ||
+      this.state === "doors_opening" ||
+      this.state === "vip_confirm" ||
+      this.state === "returning_wait" ||
+      this.state === "returning_closing" ||
+      this.state === "returning"
+    );
+  }
+
   public getSpeedPxPerSec(): number {
     const level = Math.max(1, GameManager.getInstance().getState().elevatorSpeedLevel);
     const streakBoost = this.isHotStreak() ? 1.15 : 1.0;
@@ -473,7 +487,7 @@ export class ElevatorSystem {
    */
   public spawnPassenger(forceVip = false, forcedVipType?: VipType): QueuePassenger | null {
     const gmState = GameManager.getInstance().getState();
-    const vipQuiet = !gmState.tutorialCompleted && gmState.tutorialStep < 4;
+    const vipQuiet = !gmState.tutorialCompleted;
     const vipMult = GameManager.getInstance().getRooftopVipRateMultiplier();
     const vipChance = (this.isHotStreak() ? 0.3 : 0.15) * vipMult;
     const wantsVip = forceVip || (!vipQuiet && Math.random() < vipChance);
@@ -516,6 +530,23 @@ export class ElevatorSystem {
       this.rushWaveRemaining -= 1;
     }
     return regular;
+  }
+
+  /**
+   * Deterministically spawns a guaranteed VIP into the Lobby queue (no popup interruption)
+   * for Tutorial Step 5 so players never wait on RNG or get deadlocked on Basement costs.
+   */
+  public spawnTutorialVip(vipType: VipType = "big_spender"): QueuePassenger | null {
+    if (this.activePassenger?.isVip) return this.activePassenger;
+    if (this.vipQueue.length > 0) return this.vipQueue[0];
+    const vip = this.makePassenger(true, VIP_QUEUE_LOCAL_X[0] ?? 96, vipType);
+    this.addVipToLobby(vip);
+    this.onToast?.(t("tut.vip_spawned_toast"));
+    return vip;
+  }
+
+  public hasActiveVipAboard(): boolean {
+    return this.activePassenger?.isVip === true;
   }
 
   private addVipToLobby(vip: QueuePassenger): boolean {
@@ -1111,7 +1142,7 @@ export class ElevatorSystem {
     // Spawn timer (8–14s): VIPs fill up to 5 Lobby slots; regular spawns when none waiting/aboard
     const canSpawnRegular = !this.regularWaiting && !(this.activePassenger && !this.activePassenger.isVip);
     const canSpawnVip =
-      (gm.getState().tutorialCompleted || gm.getState().tutorialStep >= 4) &&
+      gm.getState().tutorialCompleted &&
       this.vipQueue.length < MAX_VIP_QUEUE_SIZE;
     if (canSpawnRegular || canSpawnVip) {
       this.spawnTimerSec -= dtSec;

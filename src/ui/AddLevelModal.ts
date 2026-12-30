@@ -36,7 +36,8 @@ export function openAddLevelModal(options: AddLevelModalOptions): void {
   const gm = GameManager.getInstance();
   const audio = AudioManager.getInstance();
 
-  let selected: BuildChoice = "residential";
+  const buildLock = gm.getTutorialBuildLock();
+  let selected: BuildChoice = buildLock === "commercial" ? "food" : "residential";
   const cleanups: Array<() => void> = [];
 
   const card = document.createElement("div");
@@ -47,6 +48,12 @@ export function openAddLevelModal(options: AddLevelModalOptions): void {
     const cost = BigNumber.floorCost(builtCount);
     const coins = gm.getCoins();
     const canAfford = coins.gte(cost);
+    const lock = gm.getTutorialBuildLock();
+    if (lock === "residential" && selected !== "residential") {
+      selected = "residential";
+    } else if (lock === "commercial" && selected === "residential") {
+      selected = "food";
+    }
 
     card.innerHTML = "";
 
@@ -83,10 +90,24 @@ export function openAddLevelModal(options: AddLevelModalOptions): void {
     costRow.append(costTxt, balTxt);
     card.appendChild(costRow);
 
+    if (lock) {
+      const hint = document.createElement("div");
+      hint.className = "hhr-res-status";
+      hint.dataset.tutorialBuildLock = lock;
+      hint.textContent =
+        lock === "residential"
+          ? t("tut.step.0")
+          : t("tut.step.2.build");
+      card.appendChild(hint);
+    }
+
     // Section 1: Residential Apartment
+    const resLocked = lock === "commercial";
     const resBtn = document.createElement("button");
     resBtn.type = "button";
-    resBtn.className = `hhr-build-option${selected === "residential" ? " is-selected" : ""}`;
+    resBtn.disabled = resLocked;
+    resBtn.className = `hhr-build-option${selected === "residential" ? " is-selected" : ""}${resLocked ? " is-locked" : ""}`;
+    resBtn.dataset.buildChoice = "residential";
     resBtn.style.setProperty("--opt-color", FLOOR_HEADER_COLORS.residential);
     resBtn.innerHTML = `
       <span class="hhr-opt-swatch"></span>
@@ -96,6 +117,7 @@ export function openAddLevelModal(options: AddLevelModalOptions): void {
       </span>
     `;
     resBtn.addEventListener("click", () => {
+      if (resLocked) return;
       audio.playTap();
       selected = "residential";
       render();
@@ -103,6 +125,7 @@ export function openAddLevelModal(options: AddLevelModalOptions): void {
     card.appendChild(resBtn);
 
     // Section 2: Commercial 5-category picker
+    const commLocked = lock === "residential";
     const commLabel = document.createElement("div");
     commLabel.className = "hhr-section-label";
     commLabel.textContent = `${t("build.commercial")} — ${t("build.commercial_desc")}`;
@@ -113,7 +136,9 @@ export function openAddLevelModal(options: AddLevelModalOptions): void {
     for (const cat of COMMERCIAL_CATEGORIES) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `hhr-build-option is-compact${selected === cat.id ? " is-selected" : ""}`;
+      btn.disabled = commLocked;
+      btn.dataset.buildChoice = cat.id;
+      btn.className = `hhr-build-option is-compact${selected === cat.id ? " is-selected" : ""}${commLocked ? " is-locked" : ""}`;
       btn.style.setProperty("--opt-color", cat.color);
       btn.innerHTML = `
         <span class="hhr-opt-swatch"></span>
@@ -123,6 +148,7 @@ export function openAddLevelModal(options: AddLevelModalOptions): void {
         </span>
       `;
       btn.addEventListener("click", () => {
+        if (commLocked) return;
         audio.playTap();
         selected = cat.id;
         render();
@@ -144,7 +170,14 @@ export function openAddLevelModal(options: AddLevelModalOptions): void {
         audio.playError();
         return;
       }
-      const created = gm.buildFloor(selected);
+      const activeLock = gm.getTutorialBuildLock();
+      const targetChoice: BuildChoice =
+        activeLock === "residential"
+          ? "residential"
+          : activeLock === "commercial" && selected === "residential"
+            ? "food"
+            : selected;
+      const created = gm.buildFloor(targetChoice);
       if (!created) {
         audio.playError();
         return;

@@ -14,6 +14,7 @@ export class Camera {
   private targetY: number | null = null;
   private paused = false;
   private scrollLocked = false;
+  private userScrollLocked = false;
   private isDragging = false;
   private shakeTimerSec = 0;
   private shakeDurationSec = 0;
@@ -73,6 +74,19 @@ export class Camera {
 
   public isScrollLocked(): boolean {
     return this.scrollLocked;
+  }
+
+  /** Blocks manual drag/wheel input during tutorial spotlight without cancelling auto-pan. */
+  public setUserScrollLocked(locked: boolean): void {
+    this.userScrollLocked = locked;
+    if (locked) {
+      this.velocityY = 0;
+      this.isDragging = false;
+    }
+  }
+
+  public isUserScrollLocked(): boolean {
+    return this.userScrollLocked;
   }
 
   public isPaused(): boolean {
@@ -150,7 +164,7 @@ export class Camera {
   }
 
   public beginDrag(): void {
-    if (this.isPaused() || this.scrollLocked) return;
+    if (this.isPaused() || this.scrollLocked || this.userScrollLocked) return;
     this.isDragging = true;
     this.velocityY = 0;
     this.targetY = null;
@@ -160,7 +174,7 @@ export class Camera {
    * Scroll vertically by logical pointer deltaY (finger dragging DOWN moves view UP -> subtract dy).
    */
   public dragBy(deltaScreenY: number, dtSec: number): void {
-    if (this.isPaused() || this.scrollLocked) return;
+    if (this.isPaused() || this.scrollLocked || this.userScrollLocked) return;
     const { minY, maxY } = this.getBounds();
     this.targetY = null;
     this.y = Math.max(minY, Math.min(maxY, this.y - deltaScreenY));
@@ -206,7 +220,7 @@ export class Camera {
   }
 
   public scrollByWheel(deltaYLogical: number): void {
-    if (this.isPaused() || this.scrollLocked) return;
+    if (this.isPaused() || this.scrollLocked || this.userScrollLocked) return;
     const { minY, maxY } = this.getBounds();
     this.targetY = null;
     this.velocityY = 0;

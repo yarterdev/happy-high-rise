@@ -1601,6 +1601,18 @@ export class GameManager {
     this.saveManager.saveNow();
   }
 
+  public getTutorialBuildLock(): "residential" | "commercial" | null {
+    if (this.state.tutorialCompleted || this.tutorialReplaying) return null;
+    if (this.state.tutorialStep === 0) return "residential";
+    if (
+      this.state.tutorialStep === 2 &&
+      !this.state.floors.some((f) => this.isCommercialFloor(f))
+    ) {
+      return "commercial";
+    }
+    return null;
+  }
+
   public notifySubLevelOrVipTried(): void {
     this.tutorialSubOrVipTried = true;
     if (!this.state.tutorialCompleted && this.state.tutorialStep === 4) {
@@ -1630,7 +1642,7 @@ export class GameManager {
           this.isCommercialFloor(f) &&
           f.stockTiers.some((st) => st.currentQuantity > 0 || st.restocking),
       );
-    const triedSubOrVip =
+    const completedVipOrSub =
       this.tutorialSubOrVipTried ||
       this.state.vipsDelivered >= 1 ||
       (this.state.subLevels?.unlockedSubLevels.length ?? 0) >= 1;
@@ -1643,7 +1655,7 @@ export class GameManager {
       this.setTutorialStep(3);
     } else if (step === 3 && hasStockedItem) {
       this.setTutorialStep(4);
-    } else if (step === 4 && triedSubOrVip) {
+    } else if (step === 4 && completedVipOrSub) {
       this.setTutorialStep(5);
     }
   }

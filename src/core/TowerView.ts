@@ -130,6 +130,7 @@ export class TowerView {
   private newsMilestonePending = false;
   private lastBuiltMilestone = 0;
   private lastTutorialStep = -1;
+  private tutorialVipSpawned = false;
 
   // World-space floating ADD LEVEL button sits above the Living Rooftop Terrace (see getAddLevelButtonRect)
 
@@ -222,9 +223,7 @@ export class TowerView {
       onStartRestock: (floorIndex, tier) => this.startRestockMinigame(floorIndex, tier),
       onToggleElevatorControls: () => this.elevatorSystem.toggleControlsFromHud(),
       onBoardVip: () => {
-        if (this.elevatorSystem.boardVip(0)) {
-          GameManager.getInstance().notifySubLevelOrVipTried();
-        } else {
+        if (!this.elevatorSystem.boardVip(0)) {
           this.showToast(t("hud.arrivals_pan"));
         }
       },
@@ -391,7 +390,13 @@ export class TowerView {
         }
         // Step 14.5: Let TutorialOverlay gate taps outside the live spotlight cutout
         if (!this.hud.isPhotoMode() && this.activeMinigame === null) {
-          if (this.tutorial.handleTap(pt, this.getTutorialTargetContext())) {
+          if (
+            this.tutorial.handleTap(
+              pt,
+              this.getTutorialTargetContext(),
+              this.isTutorialDimSuppressed(),
+            )
+          ) {
             return true;
           }
         }
@@ -888,6 +893,9 @@ export class TowerView {
     const gmCheck = GameManager.getInstance();
     if (gmCheck.isTutorialActive() && !gmCheck.isTutorialReplay()) {
       const curStep = gmCheck.getActiveTutorialStep();
+      if (curStep < 4) {
+        this.tutorialVipSpawned = false;
+      }
       if (curStep !== this.lastTutorialStep) {
         this.lastTutorialStep = curStep;
         if (curStep === 0) {
@@ -902,11 +910,36 @@ export class TowerView {
           const com = gmCheck.getState().floors.find((f) => gmCheck.isCommercialFloor(f));
           if (com) this.camera.panToFloor(com.floorIndex);
         } else if (curStep === 4) {
-          this.camera.panToFloor(-1);
+          // Deterministic Step 5: auto-pan to Lobby & spawn guaranteed Tutorial VIP immediately
+          this.camera.panToFloor(0);
+          if (!this.tutorialVipSpawned) {
+            this.tutorialVipSpawned = true;
+            this.elevatorSystem.spawnTutorialVip("big_spender");
+          }
         }
+      } else if (
+        curStep === 2 &&
+        gmCheck.getState().floors.some((f) => gmCheck.isCommercialFloor(f))
+      ) {
+        // After building Commercial floor in Step 3, keep the newly built shop centered
+        const com = gmCheck.getState().floors.find((f) => gmCheck.isCommercialFloor(f));
+        if (com) this.camera.panToFloor(com.floorIndex);
+      } else if (curStep === 4 && !this.tutorialVipSpawned) {
+        this.tutorialVipSpawned = true;
+        this.camera.panToFloor(0);
+        this.elevatorSystem.spawnTutorialVip("big_spender");
       }
+
+      const dimVisible =
+        !this.hud.isPhotoMode() &&
+        this.activeMinigame === null &&
+        !this.modalManager.isOpen() &&
+        !this.isTutorialDimSuppressed();
+      this.camera.setUserScrollLocked(dimVisible);
     } else {
       this.lastTutorialStep = -1;
+      this.tutorialVipSpawned = false;
+      this.camera.setUserScrollLocked(false);
     }
     if (!gmCheck.getActiveBountyTarget() && gmCheck.getState().neighbors.length >= 3) {
       this.bountyTimerSec -= dtSec;
@@ -1275,6 +1308,7 @@ export class TowerView {
       ctx,
       this.getTutorialTargetContext(),
       photoActive || this.activeMinigame !== null || this.modalManager.isOpen(),
+      this.isTutorialDimSuppressed(),
     );
 
     // 12. Wrapped transient toast banner (5.5s, tap-to-dismiss, zero truncation)
@@ -1331,6 +1365,17 @@ export class TowerView {
     }
   }
 
+  private isTutorialDimSuppressed(): boolean {
+    const step = GameManager.getInstance().getActiveTutorialStep();
+    if (this.elevatorSystem.isActivelyRiding() || this.elevatorSystem.isControlsVisible()) {
+      return true;
+    }
+    if (step === 4 && this.elevatorSystem.hasActiveVipAboard()) {
+      return true;
+    }
+    return false;
+  }
+
   private getTutorialTargetContext(): TutorialTargetContext {
     const gm = GameManager.getInstance();
     const isOnScreen = (r: Rect): boolean =>
@@ -1354,7 +1399,7 @@ export class TowerView {
       if (isOnScreen(cabRect)) liftRect = cabRect;
     }
 
-    // Step 2 & 3: First built Commercial floor + its right-side yellow stock box
+    // Step 2 & 3: First built Commercial floor + exact yellow stock box button rect
     const comFloor = gm.getState().floors.find(
       (f) => gm.isCommercialFloor(f) && f.constructionRemainingSec <= 0,
     );
@@ -1365,25 +1410,23 @@ export class TowerView {
       const fr: Rect = { x: SHAFT_WIDTH, y: sy, w: FLOOR_WIDTH, h: 68 };
       if (isOnScreen(fr)) {
         commercialFloorRect = fr;
-        const sb: Rect = { x: SHAFT_WIDTH + FLOOR_WIDTH - 24, y: sy + 20, w: 22, h: 24 };
-        stockBoxRect = sb;
+        stockBoxRect = CommercialFloor.getActionButtonRect(sy);
       }
     }
 
-    // Step 4: VIP tray button if waiting, otherwise EXCAVATE plaque or Sub-Level -1
+    // Step 4: Guaranteed Tutorial VIP Crown button in Action Tray (never lock onto unaffordable Basement)
     let subOrVipRect: Rect | null = null;
     if (vipTray) {
       subOrVipRect = vipTray.rect;
+    } else if (this.elevatorSystem.getVipQueue().length > 0) {
+      const lobbySy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(0));
+      const lobbyR: Rect = { x: SHAFT_WIDTH, y: lobbySy, w: FLOOR_WIDTH, h: 68 };
+      if (isOnScreen(lobbyR)) subOrVipRect = lobbyR;
     } else {
       const nextSub = gm.getNextExcavateSubLevel();
-      if (nextSub) {
+      if (nextSub && gm.getCoins().gte(BigNumber.fromNumber(nextSub.costCoins))) {
         const exc = this.getExcavateButtonRect(gm.getMinFloorIndex());
         if (isOnScreen(exc)) subOrVipRect = exc;
-      }
-      if (!subOrVipRect) {
-        const subSy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(-1));
-        const subR: Rect = { x: SHAFT_WIDTH, y: subSy, w: FLOOR_WIDTH, h: 68 };
-        if (isOnScreen(subR)) subOrVipRect = subR;
       }
     }
 

@@ -106,7 +106,11 @@ export class TutorialOverlay {
    * Returns true if the tutorial consumed the tap (blocked outside spotlight in mandatory mode,
    * or hit NEXT/EXIT in Replay mode). Returns false to let the tap hit the live target control.
    */
-  public handleTap(pt: LogicalPoint, targetCtx: TutorialTargetContext): boolean {
+  public handleTap(
+    pt: LogicalPoint,
+    targetCtx: TutorialTargetContext,
+    suppressDim = false,
+  ): boolean {
     const gm = GameManager.getInstance();
     if (!gm.isTutorialActive()) return false;
 
@@ -123,6 +127,9 @@ export class TutorialOverlay {
       }
       return false;
     }
+
+    // While actively riding the elevator / escorting a VIP, never block any tap
+    if (suppressDim) return false;
 
     const step = gm.getActiveTutorialStep();
     const target = this.getTargetRect(step, targetCtx);
@@ -158,6 +165,7 @@ export class TutorialOverlay {
     ctx: CanvasRenderingContext2D,
     targetCtx: TutorialTargetContext,
     hidden = false,
+    suppressDim = false,
   ): void {
     const gm = GameManager.getInstance();
     if (hidden || !gm.isTutorialActive()) {
@@ -168,10 +176,10 @@ export class TutorialOverlay {
 
     const step = gm.getActiveTutorialStep();
     const isReplay = gm.isTutorialReplay();
-    const target = this.getTargetRect(step, targetCtx);
+    const target = suppressDim ? null : this.getTargetRect(step, targetCtx);
     const reducedMotion = gm.getState().settings.reducedMotion;
 
-    // 1. 4-rect spotlight cutout scrim around live target control
+    // 1. 4-rect spotlight cutout scrim around live target control (never shown while riding)
     if (target) {
       const pad = 2;
       const x1 = Math.max(0, Math.floor(target.x - pad));
