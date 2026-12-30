@@ -26,6 +26,17 @@ audio.init();
 gm.saveManager.startAutoSave();
 
 const assets = new AssetLoader();
+// Preload Mayor Cat portrait & header icons into DOM image cache at boot (zero late pop-in)
+for (const rel of [
+  "assets/sprites/icons/mission_portrait.png",
+  "assets/sprites/icons/wrench.png",
+  "assets/sprites/icons/keyhole.png",
+  "assets/sprites/icons/coin.png",
+  "assets/sprites/icons/crystal.png",
+]) {
+  const preload = new Image();
+  preload.src = AssetLoader.resolveAssetUrl(rel);
+}
 
 const modalManager = new ModalManager(stage.modalRoot, {
   onAudioDuckChange: (ducked) => audio.setMenuDuck(ducked),

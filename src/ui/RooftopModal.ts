@@ -3,6 +3,7 @@ import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t } from "../systems/I18n";
 import { ROOFTOP_PROP_CATALOG } from "../systems/SubLevelSystem";
+import { createInlineCurrency } from "./CurrencyUI";
 import type { ModalManager } from "./ModalManager";
 
 export interface OpenRooftopModalOptions {
@@ -111,7 +112,7 @@ export function openRooftopModal(options: OpenRooftopModalOptions): void {
       } else {
         btn.className = "hhr-mini-btn is-amber";
         btn.dataset.unlockProp = spec.id;
-        btn.textContent = `${spec.costCrystals}C`;
+        btn.appendChild(createInlineCurrency("crystal", spec.costCrystals));
         btn.addEventListener("click", () => {
           if (gm.unlockRooftopProp(spec.id)) {
             audio.playPerfect();

@@ -184,7 +184,7 @@ export function openProblemBubbleModal(options: OpenProblemBubbleModalOptions): 
         if (!res) return;
         audio.playPerfect();
         audio.haptic(14);
-        const crysText = res.crystals > 0 ? ` +${res.crystals}C!` : "";
+        const crysText = res.crystals > 0 ? ` +${Math.floor(res.crystals)} ${t("hud.crystals")}!` : "";
         const copyText =
           t("bubble.orange.done", {
             name: neighbor.name,

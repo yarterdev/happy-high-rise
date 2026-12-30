@@ -939,13 +939,13 @@ export class ElevatorSystem {
     );
     gm.recordElevatorDelivery(passenger.isVip, tip);
 
-    // Step 11: Update Elevator Combo Streak (non-overshoot deliveries within 30s window)
+    // Step 11 / 15B: Update Elevator Combo Streak (non-overshoot deliveries within 55s idle window)
     if (this.overshotCurrentRide) {
       this.streakCount = 1;
-      this.streakTimerSec = 30;
+      this.streakTimerSec = 55;
     } else {
       this.streakCount += 1;
-      this.streakTimerSec = 30;
+      this.streakTimerSec = 55;
       if (this.streakCount >= 3) {
         this.spawnPopup({
           kind: "text",
@@ -1117,12 +1117,12 @@ export class ElevatorSystem {
     const reducedMotion = this.getReducedMotion();
     this.pulseTimeSec += dtSec;
 
-    // Step 11: 30s streak countdown starts once next passenger is waiting in queue or aboard
+    // Step 11 / 15B: 55s idle streak countdown between rides (paused while actively riding)
     const passengerWaitingOrAboard =
       this.activePassenger !== null ||
       this.regularWaiting !== null ||
       this.vipQueue.length > 0;
-    if (this.streakCount > 0 && passengerWaitingOrAboard) {
+    if (this.streakCount > 0 && passengerWaitingOrAboard && !this.isActivelyRiding()) {
       this.streakTimerSec = Math.max(0, this.streakTimerSec - dtSec);
       if (this.streakTimerSec <= 0) {
         this.streakCount = 0;

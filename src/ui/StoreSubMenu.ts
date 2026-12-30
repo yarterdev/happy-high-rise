@@ -2,11 +2,13 @@ import { AssetLoader } from "../engine/AssetLoader";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t } from "../systems/I18n";
+import { createInlineCurrency } from "./CurrencyUI";
 import type { ModalManager } from "./ModalManager";
 
 export interface OpenStoreSubMenuOptions {
   modalManager: ModalManager;
   onSpawnVip?: () => boolean;
+  onOpenDailyGift?: () => void;
   onToast?: (msg: string) => void;
 }
 
@@ -20,14 +22,14 @@ function img(path: string, alt: string, className = ""): HTMLImageElement {
 }
 
 /**
- * Store Sub-Menu matching reference 5891.png:
+ * Cozy Store Sub-Menu:
  * - Top header bar: Population, "Store", Floor Count
- * - Purple promo card ("Check out the latest offers!", green "Shop Now", cozy collage)
- * - 3-over-2 blue-beveled grid: Elevators, Exchange, Neighbors (3C), Levels (5C), VIPs (4C)
+ * - Promo card ("Check out the latest offers!", green "Shop Now", cozy collage)
+ * - Balanced 2x2 grid: Elevators, Exchange, Neighbors, VIPs (Finish Construction removed—hurry directly on the floor)
  * - Bottom bar: Coins [+], Crystals [+], Red [X]
  */
 export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
-  const { modalManager, onSpawnVip, onToast } = options;
+  const { modalManager, onSpawnVip, onOpenDailyGift, onToast } = options;
   const gm = GameManager.getInstance();
 
   const root = document.createElement("div");
@@ -55,7 +57,8 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
     label: string;
     sublabel: string;
     iconEl: HTMLElement;
-    costText?: string;
+    costCrystals?: number;
+    costLabel?: string;
     disabled?: boolean;
     onClick: () => void;
   }): HTMLButtonElement => {
@@ -67,10 +70,15 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
     const frame = document.createElement("div");
     frame.className = "hhr-tile-frame";
     frame.appendChild(opts.iconEl);
-    if (opts.costText) {
+    if (opts.costLabel) {
       const badge = document.createElement("span");
       badge.className = "hhr-tile-price-badge";
-      badge.textContent = opts.costText;
+      badge.textContent = opts.costLabel;
+      frame.appendChild(badge);
+    } else if (typeof opts.costCrystals === "number") {
+      const badge = document.createElement("span");
+      badge.className = "hhr-tile-price-badge";
+      badge.appendChild(createInlineCurrency("crystal", opts.costCrystals));
       frame.appendChild(badge);
     }
     btn.appendChild(frame);
@@ -96,7 +104,7 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
     root.innerHTML = "";
     const state = gm.getState();
 
-    // Top Header Bar (5891.png)
+    // Top Header Bar
     const topBar = document.createElement("header");
     topBar.className = "hhr-screen-topbar";
 
@@ -125,7 +133,7 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
     const body = document.createElement("div");
     body.className = "hhr-store-body";
 
-    // Purple Promo Card (5891.png)
+    // Promo Card
     const promo = document.createElement("section");
     promo.className = "hhr-store-promo";
 
@@ -164,12 +172,12 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
     promo.append(promoLeft, promoArt);
     body.appendChild(promo);
 
-    // 3-over-2 Grid (5891.png)
+    // Balanced 2x2 Grid (Elevators, Exchange, Neighbors, VIPs)
     const gridWrap = document.createElement("div");
     gridWrap.className = `hhr-store-grid-wrap${pulseGrid ? " is-highlighted" : ""}`;
 
     const row1 = document.createElement("div");
-    row1.className = "hhr-store-row hhr-store-row-3";
+    row1.className = "hhr-store-row hhr-store-row-2";
 
     const elevLevel = Math.max(1, state.elevatorSpeedLevel);
     const elevCost = gm.getElevatorUpgradeCost();
@@ -184,7 +192,8 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
         sublabel: elevMax
           ? t("store.elevators_max")
           : t("store.elevators_sub", { level: elevLevel, next: elevLevel + 1, cost: elevCost }),
-        costText: elevMax ? "MAX" : `${elevCost}C`,
+        costCrystals: elevMax ? undefined : elevCost,
+        costLabel: elevMax ? "MAX" : undefined,
         iconEl: elevIcon,
         disabled: elevMax,
         onClick: () => {
@@ -219,7 +228,7 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
         id: "exchange",
         label: t("store.exchange"),
         sublabel: t("store.exchange_sub", { coins: exCoins.toFormattedString() }),
-        costText: "2C",
+        costCrystals: 2,
         iconEl: exIcon,
         onClick: () => {
           const gained = gm.exchangeCrystalsForCoins(2);
@@ -235,17 +244,20 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
       }),
     );
 
+    const row2 = document.createElement("div");
+    row2.className = "hhr-store-row hhr-store-row-2";
+
     const nbrIcon = document.createElement("div");
     nbrIcon.className = "hhr-tile-icon-pair";
     nbrIcon.appendChild(img("assets/sprites/animals/cat_orange.png", "Cat", "hhr-tile-img-char"));
     nbrIcon.appendChild(img("assets/sprites/animals/fox_red.png", "Fox", "hhr-tile-img-char"));
     const hasApt = gm.hasOpenApartmentSlot();
-    row1.appendChild(
+    row2.appendChild(
       makeStoreTile({
         id: "neighbors",
         label: t("store.neighbors"),
         sublabel: t("store.neighbors_sub"),
-        costText: "3C",
+        costCrystals: 3,
         iconEl: nbrIcon,
         disabled: !hasApt,
         onClick: () => {
@@ -267,40 +279,6 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
       }),
     );
 
-    const row2 = document.createElement("div");
-    row2.className = "hhr-store-row hhr-store-row-2";
-
-    const buildFloor = gm.getOldestConstructingFloor();
-    const lvlIcon = document.createElement("div");
-    lvlIcon.className = "hhr-tile-icon-box";
-    lvlIcon.appendChild(img("assets/sprites/icons/building.png", "Levels", "hhr-tile-img-md"));
-    row2.appendChild(
-      makeStoreTile({
-        id: "levels",
-        label: t("store.levels"),
-        sublabel: buildFloor ? t("store.levels_sub") : t("store.levels_none"),
-        costText: "5C",
-        iconEl: lvlIcon,
-        disabled: !buildFloor,
-        onClick: () => {
-          if (!gm.getOldestConstructingFloor()) {
-            AudioManager.getInstance().playError();
-            setStatus(t("store.need_build"));
-            return;
-          }
-          const finished = gm.buyStoreLevelFinish(5);
-          if (finished) {
-            AudioManager.getInstance().playPerfect();
-            AudioManager.getInstance().haptic(16);
-            setStatus(t("store.bought_level", { floor: finished.name }));
-          } else {
-            AudioManager.getInstance().playError();
-            setStatus(t("com.need_crystals", { cost: 5 }));
-          }
-        },
-      }),
-    );
-
     const vipIcon = document.createElement("div");
     vipIcon.className = "hhr-tile-icon-box";
     vipIcon.appendChild(img("assets/sprites/animals/vip_celebrity.png", "VIPs", "hhr-tile-img-tall"));
@@ -309,7 +287,7 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
         id: "vips",
         label: t("store.vips"),
         sublabel: t("store.vips_sub"),
-        costText: "4C",
+        costCrystals: 4,
         iconEl: vipIcon,
         onClick: () => {
           if (gm.getCrystals() < 4) {
@@ -390,6 +368,7 @@ export function openStoreSubMenu(options: OpenStoreSubMenuOptions): void {
     crystalPlus.addEventListener("click", () => {
       AudioManager.getInstance().playTap();
       modalManager.pop();
+      onOpenDailyGift?.();
     });
     crystalPill.appendChild(crystalPlus);
 

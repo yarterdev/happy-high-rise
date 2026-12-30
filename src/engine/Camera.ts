@@ -10,6 +10,7 @@ export const ADD_LEVEL_HEADROOM = FLOOR_HEIGHT; // 68px
  */
 export class Camera {
   private y = 0;
+  private frameY = 0;
   private velocityY = 0;
   private targetY: number | null = null;
   private paused = false;
@@ -35,6 +36,16 @@ export class Camera {
     // Start cleanly showing sub-level (-1), Arrivals (0), Cozy Paw Apts (1), Whisker Cafe (2) & ADD LEVEL slot
     const { maxY } = this.getBounds();
     this.y = maxY;
+    this.frameY = Math.round(maxY);
+  }
+
+  /**
+   * Snap camera scrollY once per rendered frame so floors, shaft, elevator cab,
+   * and NPCs never split across sub-pixel rounding boundaries during motion.
+   */
+  public beginFrame(): number {
+    this.frameY = Math.round(this.y);
+    return this.frameY;
   }
 
   /** Triggers a subtle pixel-snapped camera shake (default 2px); silently skipped if reducedMotion is enabled. */
@@ -119,11 +130,11 @@ export class Camera {
   }
 
   public worldToScreenY(worldY: number): number {
-    return Math.round(worldY - this.y);
+    return Math.round(worldY - this.frameY);
   }
 
   public screenToWorldY(screenY: number): number {
-    return screenY + this.y;
+    return screenY + this.frameY;
   }
 
   /**

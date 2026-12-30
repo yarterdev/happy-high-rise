@@ -16,6 +16,7 @@ import {
   xpForNextHappinessLevel,
 } from "../systems/SocialSystem";
 import { openCompatibilityModal } from "./CompatibilityModal";
+import { createInlineCurrency } from "./CurrencyUI";
 import type { ModalManager } from "./ModalManager";
 
 export interface OpenResidentialInspectOptions {
@@ -384,7 +385,11 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
         btn.appendChild(sImg);
 
         const costEl = document.createElement("small");
-        costEl.textContent = ownedQty > 0 ? `x${ownedQty}` : `${sItem.costCoins}c`;
+        if (ownedQty > 0) {
+          costEl.textContent = `x${ownedQty}`;
+        } else {
+          costEl.appendChild(createInlineCurrency("coin", sItem.costCoins));
+        }
         btn.appendChild(costEl);
 
         btn.disabled = ownedQty <= 0 && !hasFood;
@@ -427,16 +432,23 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
       }
       card.appendChild(snackGrid);
 
-      // Dedicated wrapped action row: Compatibility Tester + 2-tap Move Out
+      // Dedicated wrapped action row: Compatibility Matcher + 2-tap Move Out
       const actionRow = document.createElement("div");
       actionRow.className = "hhr-nbr-actions";
 
       if (state.neighbors.length >= 2) {
         const compatBtn = document.createElement("button");
         compatBtn.type = "button";
-        compatBtn.className = "hhr-mini-btn is-amber";
+        compatBtn.className = "hhr-mini-btn is-amber hhr-match-btn";
         compatBtn.dataset.action = "open-compat";
-        compatBtn.textContent = t("social.compat_btn");
+        const hImg = document.createElement("img");
+        hImg.src = AssetLoader.resolveAssetUrl("assets/sprites/icons/heart_pink.png");
+        hImg.alt = "";
+        hImg.className = "hhr-btn-inline-icon";
+        hImg.draggable = false;
+        const mLbl = document.createElement("span");
+        mLbl.textContent = t("social.compat_btn");
+        compatBtn.append(hImg, mLbl);
         compatBtn.addEventListener("click", () => {
           AudioManager.getInstance().playTap();
           openCompatibilityModal({
@@ -513,9 +525,11 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
         }
 
         const label = document.createElement("small");
-        label.textContent = unlocked
-          ? t(hatItem.nameKey)
-          : `${hatItem.unlockCostCoins}c`;
+        if (unlocked) {
+          label.textContent = t(hatItem.nameKey);
+        } else {
+          label.appendChild(createInlineCurrency("coin", hatItem.unlockCostCoins));
+        }
         btn.appendChild(label);
 
         btn.addEventListener("click", () => {
@@ -578,11 +592,13 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
 
         const badge = document.createElement("small");
         badge.className = equipped ? "hhr-bal-ok" : "";
-        badge.textContent = equipped
-          ? t("res.equipped")
-          : unlocked
-            ? t("res.equip")
-            : `${item.unlockCostCoins}c`;
+        if (equipped) {
+          badge.textContent = t("res.equipped");
+        } else if (unlocked) {
+          badge.textContent = t("res.equip");
+        } else {
+          badge.appendChild(createInlineCurrency("coin", item.unlockCostCoins));
+        }
 
         btn.append(thumbWrap, name, badge);
         btn.addEventListener("click", () => {

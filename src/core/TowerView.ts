@@ -21,7 +21,6 @@ import {
 } from "../entities/NPCEntity";
 import { CommercialFloor } from "../floors/CommercialFloor";
 import { FloorRenderer } from "../floors/FloorRenderer";
-import { ResidentialFloor } from "../floors/ResidentialFloor";
 import { CleanMinigame } from "../minigames/CleanMinigame";
 import {
   getMinigameIdForCategory,
@@ -43,6 +42,8 @@ import { COZY_PALETTE, drawParchmentPanel } from "../ui/CozyCanvasUI";
 import { openFloorRenameModal } from "../ui/FloorRenameModal";
 import { HUDRenderer } from "../ui/HUDRenderer";
 import { openMainMenuGrid } from "../ui/MainMenuGrid";
+import { openNeighborDirectoryModal } from "../ui/NeighborDirectoryModal";
+import { openNeighborProfileModal } from "../ui/NeighborProfileModal";
 import type { ModalManager } from "../ui/ModalManager";
 import { openMoveLevelModal } from "../ui/MoveLevelModal";
 import { openNewsFlashModal } from "../ui/NewsFlashModal";
@@ -288,7 +289,39 @@ export class TowerView {
             }
             return this.elevatorSystem.spawnPassenger(true) !== null;
           },
+          onOpenDailyGift: () => {
+            openMainMenuGrid({
+              modalManager: this.modalManager,
+              initialView: "daily_gift",
+              onPanToFloor: (fi) => this.camera.panToFloor(fi),
+              onPanToRooftop: () => this.camera.panToRooftop(),
+              onOpenResidential: (fi) => this.openResidentialModal(fi),
+              onOpenCommercial: (fi) => this.openCommercialModal(fi),
+              onToast: (msg) => this.showToast(msg),
+            });
+          },
           onToast: (msg) => this.showToast(msg),
+        });
+      },
+      onOpenDailyGift: () => {
+        AudioManager.getInstance().playTap();
+        openMainMenuGrid({
+          modalManager: this.modalManager,
+          initialView: "daily_gift",
+          onPanToFloor: (fi) => this.camera.panToFloor(fi),
+          onPanToRooftop: () => this.camera.panToRooftop(),
+          onOpenResidential: (fi) => this.openResidentialModal(fi),
+          onOpenCommercial: (fi) => this.openCommercialModal(fi),
+          onToast: (msg) => this.showToast(msg),
+        });
+      },
+      onOpenNeighborDirectory: () => {
+        AudioManager.getInstance().playTap();
+        openNeighborDirectoryModal({
+          modalManager: this.modalManager,
+          onPanToFloor: (fi) => this.camera.panToFloor(fi),
+          onOpenApartment: (fi) => this.openResidentialModal(fi),
+          onOpenWorkplace: (fi) => this.openCommercialModal(fi),
         });
       },
       onMissionPortraitTap: () => {
@@ -577,6 +610,28 @@ export class TowerView {
         const tappedIndex = -Math.floor(worldY / 68);
         const floor = gm.getFloor(tappedIndex);
         if (!floor) return false;
+
+        // Step 15B: Hit-test active Neighbor sprites inside the tapped floor (comfortable mobile hitbox)
+        if (floor.constructionRemainingSec <= 0) {
+          for (const npc of this.npcEntities.values()) {
+            if (npc.floorIndex !== floor.floorIndex) continue;
+            const floorSy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(npc.floorIndex));
+            const footX = SHAFT_WIDTH + npc.localX;
+            const footY = floorSy + NPC_FOOT_Y;
+            if (Math.abs(pt.x - footX) <= 13 && pt.y >= footY - 26 && pt.y <= footY + 4) {
+              AudioManager.getInstance().playTap();
+              AudioManager.getInstance().haptic(8);
+              openNeighborProfileModal({
+                modalManager: this.modalManager,
+                neighborId: npc.id,
+                onPanToFloor: (fi) => this.camera.panToFloor(fi),
+                onOpenApartment: (fi) => this.openResidentialModal(fi),
+                onOpenWorkplace: (fi) => this.openCommercialModal(fi),
+              });
+              return true;
+            }
+          }
+        }
 
         AudioManager.getInstance().playTap();
         this.flashFloorIndex = floor.floorIndex;
@@ -1081,12 +1136,30 @@ export class TowerView {
       openNewsFlashModal({ modalManager: this.modalManager });
     }
 
-    // Gentle periodic floating hearts on residential floors housing a Couple
+    // Gentle periodic floating hearts on residential floors only when BOTH partners of a Couple are present
     this.coupleHeartTimerSec -= dtSec;
     if (this.coupleHeartTimerSec <= 0) {
       this.coupleHeartTimerSec = gm.getState().settings.reducedMotion ? 5.5 : 3.2;
       for (const floor of gm.getState().floors) {
-        if (!ResidentialFloor.isCoupleFloor(floor)) continue;
+        if (floor.type !== "residential" || floor.residentIds.length < 2) continue;
+        let pairPresent = false;
+        const seen = new Set<string>();
+        for (const id of floor.residentIds) {
+          if (seen.has(id)) continue;
+          const a = gm.getNeighbor(id);
+          if (!a || a.relationshipStatus !== "couple" || !a.partnerId) continue;
+          const b = gm.getNeighbor(a.partnerId);
+          if (!b || b.relationshipStatus !== "couple" || b.partnerId !== a.id) continue;
+          seen.add(a.id);
+          seen.add(b.id);
+          const npcA = this.npcEntities.get(a.id);
+          const npcB = this.npcEntities.get(b.id);
+          if (npcA?.floorIndex === floor.floorIndex && npcB?.floorIndex === floor.floorIndex) {
+            pairPresent = true;
+            break;
+          }
+        }
+        if (!pairPresent) continue;
         const floorTopWorldY = Camera.getFloorTopWorldY(floor.floorIndex);
         this.spawnPopup({
           kind: "heart",
@@ -1131,6 +1204,9 @@ export class TowerView {
     const reducedMotion = state.settings.reducedMotion;
     const minFloor = gm.getMinFloorIndex();
     const maxFloor = gm.getMaxFloorIndex();
+
+    // Step 15B: Lock rounded scrollY once per frame so floors, shaft, cab & NPCs never jitter
+    this.camera.beginFrame();
 
     ctx.imageSmoothingEnabled = false;
 

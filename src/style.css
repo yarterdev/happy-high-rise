@@ -3721,3 +3721,276 @@ body.large-text #modal-root {
   cursor: not-allowed;
   pointer-events: none;
 }
+
+/* Step 15B: Inline Coin/Crystal icons, Match button, Neighbor Profile & Directory */
+.hhr-inline-curr {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(2px * var(--ui-scale));
+  vertical-align: middle;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.hhr-inline-curr-icon,
+.hhr-btn-inline-icon {
+  width: calc(10px * var(--ui-scale));
+  height: calc(10px * var(--ui-scale));
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.hhr-match-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.hhr-profile-hero {
+  display: flex;
+  gap: calc(8px * var(--ui-scale));
+  align-items: center;
+  padding: calc(7px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-wood);
+  box-shadow: inset 0 0 0 1px var(--ink-outline);
+}
+
+.hhr-profile-avatar {
+  position: relative;
+  width: calc(40px * var(--ui-scale));
+  height: calc(48px * var(--ui-scale));
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: #e9d9b8;
+  border: 2px solid var(--walnut-wood);
+  flex-shrink: 0;
+  padding-bottom: calc(3px * var(--ui-scale));
+}
+
+.hhr-profile-avatar img {
+  width: calc(30px * var(--ui-scale));
+  height: calc(40px * var(--ui-scale));
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.hhr-profile-avatar .hhr-profile-hat {
+  position: absolute;
+  top: calc(1px * var(--ui-scale));
+  width: calc(26px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+}
+
+.hhr-profile-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(2px * var(--ui-scale));
+}
+
+.hhr-profile-species {
+  font-size: 0.56em;
+  font-weight: 700;
+  color: var(--walnut-wood);
+  overflow-wrap: break-word;
+}
+
+.hhr-profile-sub {
+  font-size: 0.56em;
+  color: var(--espresso-ink);
+  overflow-wrap: break-word;
+}
+
+.hhr-profile-info {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale)) calc(8px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-wood);
+}
+
+.hhr-profile-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  font-size: 0.58em;
+}
+
+.hhr-profile-k {
+  color: var(--walnut-wood);
+  flex-shrink: 0;
+}
+
+.hhr-profile-v {
+  color: var(--espresso-ink);
+  text-align: right;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.hhr-profile-v.is-dream {
+  color: #2f6c27;
+}
+
+.hhr-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6px * var(--ui-scale));
+  justify-content: center;
+}
+
+.hhr-dir-filters {
+  display: flex;
+  gap: calc(4px * var(--ui-scale));
+  flex-wrap: wrap;
+}
+
+.hhr-dir-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5px * var(--ui-scale));
+  max-height: 52vh;
+  overflow-y: auto;
+  padding-right: calc(2px * var(--ui-scale));
+}
+
+.hhr-dir-row {
+  display: flex;
+  align-items: center;
+  gap: calc(7px * var(--ui-scale));
+  width: 100%;
+  padding: calc(5px * var(--ui-scale)) calc(7px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-wood);
+  box-shadow: inset 0 1px 0 #fff7e6;
+  color: var(--espresso-ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hhr-dir-row:active {
+  transform: translateY(1px);
+  background: #ede0c4;
+}
+
+.hhr-dir-thumb {
+  width: calc(26px * var(--ui-scale));
+  height: calc(30px * var(--ui-scale));
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: #e9d9b8;
+  border: 1px solid var(--walnut-wood);
+  flex-shrink: 0;
+  padding-bottom: 2px;
+}
+
+.hhr-dir-thumb img {
+  width: calc(20px * var(--ui-scale));
+  height: calc(26px * var(--ui-scale));
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.hhr-dir-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hhr-dir-name-line {
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale));
+  flex-wrap: wrap;
+}
+
+.hhr-dir-name-line strong {
+  font-size: 0.72em;
+  color: var(--espresso-ink);
+}
+
+.hhr-dir-copy small {
+  font-size: 0.58em;
+  color: var(--walnut-wood);
+  overflow-wrap: break-word;
+}
+
+.hhr-dream-pill {
+  font-size: 0.52em;
+  font-weight: 700;
+  padding: 1px calc(4px * var(--ui-scale));
+  background: #f6c95b;
+  color: var(--espresso-ink);
+  border: 1px solid var(--ink-outline);
+}
+
+.hhr-dir-chevron {
+  font-size: 0.76em;
+  font-weight: 700;
+  color: var(--walnut-wood);
+  flex-shrink: 0;
+}
+
+.hhr-store-row-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.hhr-tile-price-badge .hhr-inline-curr-icon {
+  width: calc(9px * var(--ui-scale));
+  height: calc(9px * var(--ui-scale));
+}
+
+/* Keep all 6 Main Menu top-bar items cleanly inside mobile width (390px) */
+.hhr-screen-topbar {
+  gap: calc(3px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(4px * var(--ui-scale));
+}
+
+.hhr-screen-topbar .hhr-stat-pill {
+  min-width: calc(28px * var(--ui-scale));
+  padding: calc(2px * var(--ui-scale)) calc(3px * var(--ui-scale));
+  gap: calc(2px * var(--ui-scale));
+  flex-shrink: 0;
+}
+
+.hhr-screen-topbar .hhr-menu-util-tabs {
+  gap: calc(2px * var(--ui-scale));
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.hhr-screen-topbar .hhr-util-btn {
+  width: calc(24px * var(--ui-scale));
+  min-width: calc(22px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
+  padding: 0;
+}
+
+.hhr-screen-topbar .hhr-util-btn img {
+  width: calc(12px * var(--ui-scale));
+  height: calc(12px * var(--ui-scale));
+}
+
+.hhr-daily-icons .hhr-inline-curr-icon {
+  width: calc(9px * var(--ui-scale));
+  height: calc(9px * var(--ui-scale));
+}
+
+.hhr-daily-reward {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(2px * var(--ui-scale));
+}
+

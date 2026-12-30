@@ -48,6 +48,8 @@ export interface HUDCallbacks {
   onBoardVip: () => void;
   onOpenMenu: () => void;
   onOpenStore: () => void;
+  onOpenDailyGift?: () => void;
+  onOpenNeighborDirectory?: () => void;
   onMissionPortraitTap: () => void;
   onToast: (msg: string) => void;
   onPhotoModeChange?: (active: boolean) => void;
@@ -59,10 +61,10 @@ const TRAY_BTN_GAP = 4;
 const DOUBLE_TAP_WINDOW_MS = 340;
 
 /**
- * 1:1 Canvas HUD matching reference 5888.png:
- * - Top bar (y: 0..20): Population, camera.png Photo Mode button, Floor Count (double-tap pans to Arrivals)
- * - Upper-left Mayor Cat Mission Portrait (24x24 inside purple beveled frame)
- * - Bottom bar (y: 360..384): Coins + [+], Crystals + [+], green MENU button
+ * 1:1 Canvas HUD:
+ * - Top bar (y: 0..20): Tappable Neighbor counter (Directory), camera.png Photo Mode button, Floor Count (double-tap pans to Arrivals)
+ * - Upper-left Mayor Cat Mission Portrait (24x24 inside oak/walnut beveled frame)
+ * - Bottom bar (y: 360..384): Coins + [+] (Store), Crystals + [+] (Daily Gift), green MENU button
  * - Dynamic 5-button Action Tray at y = 334 (VIP, Social Bubble, CLOSED alert, Construction, Restock, Elevator)
  * - Photo Mode: hides HUD/buttons for 1 tap and exports a 4x PNG (happy-high-rise-photo.png)
  */
@@ -76,6 +78,7 @@ export class HUDRenderer {
 
   // Fixed logical rects
   private readonly topBarRect: Rect = { x: 0, y: 0, w: VIEWPORT_W, h: TOP_HUD_HEIGHT };
+  private readonly popPillRect: Rect = { x: 2, y: 2, w: 48, h: 16 };
   private readonly cameraBtnRect: Rect = { x: 94, y: 1, w: 28, h: 18 };
   private readonly portraitRect: Rect = { x: 2, y: TOP_HUD_HEIGHT + 4, w: 32, h: 32 };
   private readonly coinPlusRect: Rect = { x: 64, y: VIEWPORT_H - BOTTOM_HUD_HEIGHT + 5, w: 14, h: 14 };
@@ -111,6 +114,7 @@ export class HUDRenderer {
   }
 
   public getRects(): {
+    popPill: Rect;
     cameraBtn: Rect;
     portrait: Rect;
     coinPlus: Rect;
@@ -118,6 +122,7 @@ export class HUDRenderer {
     menuBtn: Rect;
   } {
     return {
+      popPill: { ...this.popPillRect },
       cameraBtn: { ...this.cameraBtnRect },
       portrait: { ...this.portraitRect },
       coinPlus: { ...this.coinPlusRect },
@@ -259,6 +264,12 @@ export class HUDRenderer {
       return true;
     }
 
+    // 1b. Top-left Neighbor counter pill -> Neighbor Directory
+    if (pointInRect(pt, this.popPillRect) && this.callbacks.onOpenNeighborDirectory) {
+      this.callbacks.onOpenNeighborDirectory();
+      return true;
+    }
+
     // 2. Top bar double-tap -> pan to Arrivals (Floor 0)
     if (pointInRect(pt, this.topBarRect)) {
       const now = performance.now();
@@ -278,9 +289,17 @@ export class HUDRenderer {
       return true;
     }
 
-    // 4. Bottom bar buttons: Coins [+], Crystals [+], green MENU
-    if (pointInRect(pt, this.coinPlusRect) || pointInRect(pt, this.crystalPlusRect)) {
+    // 4. Bottom bar buttons: Coins [+] -> Store, Crystals [+] -> Daily Gift, green MENU
+    if (pointInRect(pt, this.coinPlusRect)) {
       this.callbacks.onOpenStore();
+      return true;
+    }
+    if (pointInRect(pt, this.crystalPlusRect)) {
+      if (this.callbacks.onOpenDailyGift) {
+        this.callbacks.onOpenDailyGift();
+      } else {
+        this.callbacks.onOpenStore();
+      }
       return true;
     }
     if (pointInRect(pt, this.menuHitRect)) {
@@ -300,7 +319,14 @@ export class HUDRenderer {
         this.callbacks.onBoardVip();
       } else if (item.kind === "social" && item.floorIndex !== null) {
         this.callbacks.onPanToFloor(item.floorIndex);
-        this.callbacks.onToast(t("bubble.tray_pan", { floor: item.floorIndex }));
+        const gm = GameManager.getInstance();
+        const bubble = gm.getActiveProblemBubbles().find((b) => b.floorIndex === item.floorIndex);
+        const nbr = bubble ? gm.getNeighbor(bubble.neighborId) : null;
+        this.callbacks.onToast(
+          nbr
+            ? t("bubble.tray_pan", { name: nbr.name, floor: item.floorIndex })
+            : t("bubble.tray_pan_floor", { floor: item.floorIndex }),
+        );
       } else if (item.kind === "alert" && item.floorIndex !== null) {
         this.callbacks.onPanToFloor(item.floorIndex);
         this.callbacks.onOpenCommercial(item.floorIndex);

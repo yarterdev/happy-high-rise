@@ -577,36 +577,36 @@ def generate_icons() -> None:
         "............",
     ], {"o": INK, "C": DOVE, "D": GRAY, "W": NAVY_HUD, "R": CRIMSON, "G": EMERALD_BRIGHT, "B": CYAN}), "icons/controller.png")
 
-    # keyhole (Quick-Jump icon)
+    # keyhole (Quick-Jump / Floor Directory icon) — crisp 3-floor stacked directory bars with gold jump arrow
     save_img(draw_ascii_sprite([
-        "...oooooo...",
-        "..oYYYYYYo..",
-        ".oYYBBBBYYo.",
-        ".oYYBoooYYo.",
-        ".oYYo...oYo.",
-        ".oYYo...oYo.",
-        ".oYYGo.oGYo.",
-        "..oGGo.oGo..",
-        "..oGGo.oGo..",
-        "..oGDo.oDo..",
-        "...oDDDDDo..",
-        "....ooooo...",
-    ], {"o": INK, "B": BUTTER, "Y": GOLD, "G": GOLD_MID, "D": GOLD_DARK}), "icons/keyhole.png")
+        ".oooooooooo.",
+        "oWWWWWWWooGo",
+        "oWBBBBBWooGo",
+        "oWWWWWWWoGGo",
+        "oWBBBBBWooGo",
+        "oWWWWWWWoooo",
+        "oWBBBBBWooGo",
+        "oWWWWWWWoGGo",
+        "oWBBBBBWooGo",
+        "oWWWWWWWooGo",
+        "oDDDDDDDooGo",
+        ".oooooooooo.",
+    ], {"o": INK, "W": CREAM, "B": OAK, "D": GOLD_DARK, "G": GOLD_MID}), "icons/keyhole.png")
 
-    # wrench (Settings icon) — crisp 12x12 diagonal open-jaw wrench with dark outline
+    # wrench (Settings icon) — crisp 12x12 pixel cog/gear with dark outline
     save_img(draw_ascii_sprite([
-        "......ooo.oo",
-        ".....oWWSWWo",
-        "....oWSW..o.",
-        "....oWS..oo.",
-        "....oWSSSoo.",
-        "....oSSWSDo.",
-        "...oWWSWDo..",
-        "..oWSWDo....",
-        ".oWSWDo.....",
-        "oWSDDo......",
-        "oSDDo.......",
-        ".ooo........",
+        "....oooo....",
+        "..o.oWWo.o..",
+        ".oWoSSSSoWo.",
+        ".oSSSSSSSWo.",
+        "oSSSooooSSSo",
+        "oWSSo..oSSDo",
+        "oWSSo..oSSDo",
+        "oSSSooooSSSo",
+        ".oSDSSSDSSo.",
+        ".oDoSSSDDo..",
+        "..o.oDDo.o..",
+        "....oooo....",
     ], {"o": INK, "W": WHITE, "S": STONE, "D": GRAY}), "icons/wrench.png")
 
     # camera (Photo Mode icon)

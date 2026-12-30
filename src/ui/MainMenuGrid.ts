@@ -8,6 +8,7 @@ import { GameManager } from "../systems/GameManager";
 import { I18n, t, type SupportedLanguage } from "../systems/I18n";
 import { getFloorSynergies } from "../systems/SynergySystem";
 import { openCompatibilityModal } from "./CompatibilityModal";
+import { createInlineCurrency } from "./CurrencyUI";
 import { openDevCheatModal } from "./DevCheatModal";
 import { DevComboTracker } from "./DevComboTracker";
 import { openHelpModal } from "./HelpModal";
@@ -148,6 +149,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     openStoreSubMenu({
       modalManager,
       onSpawnVip,
+      onOpenDailyGift: () => switchView("daily_gift"),
       onToast,
     });
   };
@@ -303,10 +305,10 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     crystalPlus.type = "button";
     crystalPlus.className = "hhr-plus-btn";
     crystalPlus.textContent = "+";
-    crystalPlus.setAttribute("aria-label", t("menu.store"));
+    crystalPlus.setAttribute("aria-label", t("menu.daily_gift"));
     crystalPlus.addEventListener("click", () => {
       AudioManager.getInstance().playTap();
-      openStore();
+      switchView("daily_gift");
     });
     crystalPill.appendChild(crystalPlus);
 
@@ -564,7 +566,10 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
         btn.textContent = t("ach.claimed");
         btn.disabled = true;
       } else if (ach.unlocked) {
-        btn.textContent = `${t("ach.claim")} +${ach.rewardCrystals}C`;
+        btn.append(
+          `${t("ach.claim")} `,
+          createInlineCurrency("crystal", ach.rewardCrystals, { prefix: "+" }),
+        );
         btn.addEventListener("click", () => {
           const gained = gm.claimAchievement(ach.id);
           if (gained > 0) {
@@ -577,7 +582,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
           }
         });
       } else {
-        btn.textContent = `+${ach.rewardCrystals}C`;
+        btn.appendChild(createInlineCurrency("crystal", ach.rewardCrystals, { prefix: "+" }));
         btn.disabled = true;
       }
 
@@ -1014,7 +1019,11 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
       iconRow.appendChild(img("assets/sprites/icons/crystal.png", "Crystal"));
       iconRow.appendChild(img("assets/sprites/icons/coin.png", "Coin"));
       const rw = document.createElement("small");
-      rw.textContent = t("menu.daily_reward", reward);
+      rw.className = "hhr-daily-reward";
+      rw.append(
+        createInlineCurrency("crystal", reward.crystals, { prefix: "+" }),
+        createInlineCurrency("coin", reward.coins, { prefix: "+" }),
+      );
       cell.append(dayLbl, iconRow, rw);
       grid.appendChild(cell);
     }
@@ -1032,7 +1041,7 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
         AudioManager.getInstance().playPerfect();
         AudioManager.getInstance().haptic(18);
         showStatus(
-          `${t("daily.day", { day: reward.day })}: +${reward.crystals}C / +${reward.coins}c!`,
+          `${t("daily.day", { day: reward.day })}: +${Math.floor(reward.crystals)} ${t("hud.crystals")} / +${Math.floor(reward.coins)} ${t("hud.coins")}!`,
         );
         renderBottomBar();
         renderBody();
@@ -1156,19 +1165,28 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
         btn.textContent = t("menu.mission_claimed");
         btn.disabled = true;
       } else if (m.completed) {
-        btn.textContent = `${t("menu.mission_claim")} +${m.rewardCrystals}C`;
+        btn.append(
+          `${t("menu.mission_claim")} `,
+          createInlineCurrency("crystal", m.rewardCrystals, { prefix: "+" }),
+        );
         btn.addEventListener("click", () => {
           const reward = gm.claimMission(m.id);
           if (reward) {
             AudioManager.getInstance().playPerfect();
-            showStatus(`+${reward.coins}c / +${reward.crystals}C!`);
+            showStatus(
+              `+${Math.floor(reward.coins)} ${t("hud.coins")} / +${Math.floor(reward.crystals)} ${t("hud.crystals")}!`,
+            );
             renderTopBar();
             renderBottomBar();
             renderBody();
           }
         });
       } else {
-        btn.textContent = `+${m.rewardCoins}c +${m.rewardCrystals}C`;
+        btn.append(
+          createInlineCurrency("coin", m.rewardCoins, { prefix: "+" }),
+          " ",
+          createInlineCurrency("crystal", m.rewardCrystals, { prefix: "+" }),
+        );
         btn.disabled = true;
       }
 

@@ -7,6 +7,7 @@ import { I18n, t } from "../systems/I18n";
 import { SkyWeatherSystem } from "../systems/SkyWeatherSystem";
 import { getPocketItemCatalogEntry, SNACK_CATALOG } from "../systems/SocialSystem";
 import { getFloorSynergies } from "../systems/SynergySystem";
+import { createInlineCurrency } from "./CurrencyUI";
 import type { ModalManager } from "./ModalManager";
 
 export interface OpenCommercialInspectOptions {
@@ -378,7 +379,11 @@ export function openCommercialInspectModal(options: OpenCommercialInspectOptions
         const stats = document.createElement("small");
         stats.className = "hhr-nbr-sub";
         const qSuffix = tier.qualityMultiplier > 1 ? ` • ${tier.qualityMultiplier.toFixed(1)}x` : "";
-        stats.textContent = `${t("com.stocked", { qty: tier.currentQuantity, max: tier.maxQuantity })} • ${tier.unitValue}c/ea${qSuffix}`;
+        stats.append(
+          `${t("com.stocked", { qty: tier.currentQuantity, max: tier.maxQuantity })} • `,
+          createInlineCurrency("coin", tier.unitValue, { suffix: "/ea" }),
+        );
+        if (qSuffix) stats.append(qSuffix);
         left.appendChild(stats);
       }
 
@@ -397,7 +402,10 @@ export function openCommercialInspectModal(options: OpenCommercialInspectOptions
           btn.textContent = `${Math.round((tier.currentQuantity / tier.maxQuantity) * 100)}%`;
         } else {
           btn.classList.add("is-amber");
-          btn.textContent = `${t("shop.restock")} ${tier.restockCost}c`;
+          btn.append(
+            `${t("shop.restock")} `,
+            createInlineCurrency("coin", tier.restockCost),
+          );
           btn.addEventListener("click", () => {
             if (onStartRestock) {
               AudioManager.getInstance().playTap();
@@ -504,7 +512,10 @@ export function openCommercialInspectModal(options: OpenCommercialInspectOptions
       buyBtn.type = "button";
       buyBtn.className = "hhr-mini-btn is-green";
       buyBtn.dataset.buySnack = sItem.id;
-      buyBtn.textContent = `${t("social.buy")} ${sItem.costCoins}c`;
+      buyBtn.append(
+        `${t("social.buy")} `,
+        createInlineCurrency("coin", sItem.costCoins),
+      );
       buyBtn.addEventListener("click", () => {
         if (gm.buySnack(sItem.id, 1)) {
           AudioManager.getInstance().playCoin();
