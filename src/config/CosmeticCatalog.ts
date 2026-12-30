@@ -8,8 +8,17 @@ export interface HatCatalogItem {
     | "hat.beanie"
     | "hat.leaf"
     | "hat.crown"
-    | "hat.beret";
+    | "hat.beret"
+    | "hat.frog_hood"
+    | "hat.flower_crown"
+    | "hat.round_glasses"
+    | "hat.cat_ears"
+    | "hat.sprout";
   unlockCostCoins: number;
+  /** Optional milestone unlock (Happiness level or Album count) wired in Step 16. */
+  unlockMilestone?:
+    | { kind: "happiness"; level: number; labelKey: "hat.ms.happy_2" | "hat.ms.happy_3" | "hat.ms.happy_5" }
+    | { kind: "album"; speciesCount: number; labelKey: "hat.ms.album_3" | "hat.ms.album_6" };
 }
 
 export interface DecorCatalogItem {
@@ -44,6 +53,37 @@ export const HAT_CATALOG: readonly HatCatalogItem[] = [
   { id: "hat_beret", nameKey: "hat.beret", unlockCostCoins: 120 },
   { id: "hat_chef", nameKey: "hat.chef", unlockCostCoins: 150 },
   { id: "hat_crown", nameKey: "hat.crown", unlockCostCoins: 250 },
+  // Step 16: 5 new universal hats & accessories (milestone OR coin unlock)
+  {
+    id: "hat_sprout",
+    nameKey: "hat.sprout",
+    unlockCostCoins: 140,
+    unlockMilestone: { kind: "happiness", level: 2, labelKey: "hat.ms.happy_2" },
+  },
+  {
+    id: "hat_cat_ears",
+    nameKey: "hat.cat_ears",
+    unlockCostCoins: 180,
+    unlockMilestone: { kind: "album", speciesCount: 3, labelKey: "hat.ms.album_3" },
+  },
+  {
+    id: "hat_flower_crown",
+    nameKey: "hat.flower_crown",
+    unlockCostCoins: 220,
+    unlockMilestone: { kind: "happiness", level: 3, labelKey: "hat.ms.happy_3" },
+  },
+  {
+    id: "acc_round_glasses",
+    nameKey: "hat.round_glasses",
+    unlockCostCoins: 200,
+    unlockMilestone: { kind: "album", speciesCount: 6, labelKey: "hat.ms.album_6" },
+  },
+  {
+    id: "hat_frog_hood",
+    nameKey: "hat.frog_hood",
+    unlockCostCoins: 260,
+    unlockMilestone: { kind: "happiness", level: 5, labelKey: "hat.ms.happy_5" },
+  },
 ];
 
 export const DECOR_CATALOG: readonly DecorCatalogItem[] = [

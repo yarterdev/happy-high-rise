@@ -1,6 +1,9 @@
-import { getDecorCatalogItem, getHatCatalogItem } from "../config/CosmeticCatalog";
+import { getDecorCatalogItem, getHatCatalogItem, HAT_CATALOG } from "../config/CosmeticCatalog";
+import { getCabVisualSpec, getCompanionVisualSpec } from "../data/visualCatalog";
 import { BigNumber } from "../models/BigNumber";
 import {
+  ALL_CABS,
+  ALL_COMPANIONS,
   ALL_DECOR,
   ALL_HATS,
   ALL_SNACKS,
@@ -9,7 +12,9 @@ import {
   pickRandomSublevelName,
   SEEK_EVENT_THEMES,
   type AchievementData,
+  type CabId,
   type CommercialCategory,
+  type CompanionId,
   type DecorId,
   type DecorSlot,
   type FloorData,
@@ -188,6 +193,10 @@ export function createStarterState(): SaveState {
       vaultLastClaimDateStr: null,
       hotSpringHarmonyUntilMs: 0,
     },
+    unlockedCompanions: [],
+    unlockedCabs: ["cab_default"],
+    equippedCabId: "cab_default",
+    seenTips: [],
   };
 }
 
@@ -2302,6 +2311,9 @@ export class GameManager {
           if (item) giftedItems.push(item);
         }
       }
+      if (levelsGained > 0) {
+        this.checkCosmeticMilestoneUnlocks();
+      }
     }
     return { levelsGained, giftedItems };
   }
@@ -2857,6 +2869,100 @@ export class GameManager {
     this.emit("stateChanged", this.state);
     this.saveManager.saveNow();
     return { crystals, bonusKind, bonusId, neighborName };
+  }
+
+  // ===== Step 16 (v2.0): Themed Cabs, Apartment Companions & Wardrobe Milestones =====
+
+  public getEquippedCabId(): CabId {
+    return this.state.equippedCabId ?? "cab_default";
+  }
+
+  public unlockCab(cabId: CabId): boolean {
+    if (!ALL_CABS.includes(cabId)) return false;
+    if (this.state.unlockedCabs.includes(cabId)) return true;
+    const spec = getCabVisualSpec(cabId);
+    if (!this.spendCrystals(spec.unlockCostCrystals)) return false;
+    this.state.unlockedCabs.push(cabId);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public equipCab(cabId: CabId): boolean {
+    if (!ALL_CABS.includes(cabId)) return false;
+    if (!this.state.unlockedCabs.includes(cabId)) return false;
+    this.state.equippedCabId = cabId;
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public unlockCompanion(companionId: CompanionId): boolean {
+    if (!ALL_COMPANIONS.includes(companionId)) return false;
+    if (this.state.unlockedCompanions.includes(companionId)) return true;
+    const spec = getCompanionVisualSpec(companionId);
+    if (!spec) return false;
+    if (!this.spendCoins(spec.unlockCostCoins)) return false;
+    this.state.unlockedCompanions.push(companionId);
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public equipFloorCompanion(floorIndex: number, companionId: CompanionId | null): boolean {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || floor.type !== "residential") return false;
+    if (companionId !== null) {
+      if (!ALL_COMPANIONS.includes(companionId)) return false;
+      if (!this.state.unlockedCompanions.includes(companionId)) return false;
+    }
+    floor.companionId = companionId;
+    for (const rId of floor.residentIds) {
+      const n = this.getNeighbor(rId);
+      if (n) n.companionId = companionId;
+    }
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return true;
+  }
+
+  public claimCompanionPickup(floorIndex: number): { coins: number; crystal: number } | null {
+    const floor = this.getFloor(floorIndex);
+    if (!floor || floor.type !== "residential" || !floor.companionId) return null;
+    if (Math.random() < 0.12) {
+      this.addCrystals(1);
+      return { coins: 0, crystal: 1 };
+    }
+    const coins = 5 + Math.floor(Math.random() * 11); // +5..15 Coins
+    this.addCoins(coins);
+    return { coins, crystal: 0 };
+  }
+
+  public getAlbumSpeciesCount(): number {
+    return new Set(this.state.neighbors.map((n) => n.species)).size;
+  }
+
+  public checkCosmeticMilestoneUnlocks(): HatId[] {
+    const maxHappy = this.state.neighbors.reduce((acc, n) => Math.max(acc, n.happinessLevel), 1);
+    const albumCount = this.getAlbumSpeciesCount();
+    const newlyUnlocked: HatId[] = [];
+    for (const item of HAT_CATALOG) {
+      if (item.id === "none" || this.state.unlockedHats.includes(item.id)) continue;
+      const ms = item.unlockMilestone;
+      if (!ms) continue;
+      const earned =
+        (ms.kind === "happiness" && maxHappy >= ms.level) ||
+        (ms.kind === "album" && albumCount >= ms.speciesCount);
+      if (earned) {
+        this.state.unlockedHats.push(item.id);
+        newlyUnlocked.push(item.id);
+      }
+    }
+    if (newlyUnlocked.length > 0) {
+      this.emit("stateChanged", this.state);
+      this.saveManager.saveNow();
+    }
+    return newlyUnlocked;
   }
 }
 

@@ -4,6 +4,7 @@ import {
   PALETTE,
   SHAFT_WIDTH,
 } from "../config/ThemeConstants";
+import { getCabVisualSpec } from "../data/visualCatalog";
 import type { AssetLoader } from "../engine/AssetLoader";
 import { Camera } from "../engine/Camera";
 import type { LogicalPoint } from "../engine/CanvasStage";
@@ -1474,7 +1475,8 @@ export class ElevatorSystem {
       ctx.restore();
     }
 
-    this.assets.drawSprite(ctx, "elevator_cab", CAB_X, cabScreenY, CAB_W, CAB_H);
+    const cabKey = getCabVisualSpec(GameManager.getInstance().getEquippedCabId()).spriteKey;
+    this.assets.drawSprite(ctx, cabKey, CAB_X, cabScreenY, CAB_W, CAB_H);
 
     // 3b. Step 11 HOT STREAK gold sparkles around the cab
     if (this.isHotStreak()) {

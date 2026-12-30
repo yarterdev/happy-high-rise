@@ -24,7 +24,7 @@ export const es: Record<LocaleKey, string> = {
   "menu.connect": "Estadísticas",
   "menu.inventory": "Inventario",
   "menu.daily_gift": "Cristales",
-  "menu.towertalk": "Notas Vecinales",
+  "menu.towertalk": "Tablón de la Torre",
   "menu.missions": "Misiones",
   "menu.achievements": "Logros",
   "menu.quick_jump": "Acceso rápido",
@@ -101,7 +101,7 @@ export const es: Record<LocaleKey, string> = {
   "mission.starter.desc": "Lleva a {count} Vecino usando el ascensor.",
 
   // TowerTalk
-  "towertalk.title": "Notas Vecinales",
+  "towertalk.title": "Tablón de la Torre",
   "towertalk.welcome": "¡Bienvenido a Happy High-Rise! Hay café caliente en Whisker Cafe.",
   "towertalk.evicted": "{name} se mudó a un nuevo pueblo y se despidió con cariño.",
   "towertalk.floor_built": "¡{floor} ya está abierto!",
@@ -124,7 +124,7 @@ export const es: Record<LocaleKey, string> = {
   // Eventos de búsqueda
   "bounty.theme.hide_and_seek": "Escondite",
   "bounty.theme.special_delivery": "Entrega especial",
-  "bounty.theme.towertalk_spotlight": "Enfoque Vecinal",
+  "bounty.theme.towertalk_spotlight": "Destacado del Tablón",
   "bounty.find": "{theme}: ¡Encuentra a {name} por +{crystals} Cristal!",
 
   // Modal nuevo piso
@@ -473,7 +473,7 @@ export const es: Record<LocaleKey, string> = {
   "bubble.pink.goofy": "Chiste Tierno",
   "bubble.pink.bold": "Invitación Audaz",
   "bubble.pink.success_title": "¡SON PAREJA!",
-  "bubble.pink.success_desc": "¡{a} y {b} se sonrojaron y ahora son Pareja! ¡Notas Vecinales y las Noticias vibran!",
+  "bubble.pink.success_desc": "¡{a} y {b} se sonrojaron y ahora son Pareja! ¡Tablón de la Torre y las Noticias vibran!",
   "bubble.pink.couple_toast": "¡{a} y {b} ahora son Pareja!",
   "bubble.pink.move_together": "MUDARSE JUNTOS",
   "bubble.pink.moved_done": "¡Viven juntos en P{floor}!",
@@ -567,7 +567,7 @@ export const es: Record<LocaleKey, string> = {
   "help.sec.sublevels.title": "Subniveles, Minijuegos y Búsquedas",
   "help.sec.sublevels.1": "Excava hacia abajo para Hora Pico del Metro, Aguas Termales, Jazz y la Bóveda diaria.",
   "help.sec.sublevels.2": "Juega Servir, Limpiar y Ordenar para multiplicadores de hasta 2.0x.",
-  "help.sec.sublevels.3": "Atento a los eventos tiernos del Alcalde Gato (Escondidas, Entrega, Enfoque Vecinal).",
+  "help.sec.sublevels.3": "Atento a los eventos tiernos del Alcalde Gato (Escondidas, Entrega, Destacado del Tablón).",
   "help.sec.extras.title": "Azotea, Sombreros, Foto y Guardado",
   "help.sec.extras.1": "Sube arriba del último piso para ver la Terraza y sus 4 mejoras en Cristales.",
   "help.sec.extras.2": "Viste a tus Vecinos y decora pisos. Usa la Cámara para Modo Foto en 1 toque.",
@@ -588,4 +588,25 @@ export const es: Record<LocaleKey, string> = {
   "dir.filter_dream": "Soñado",
   "dir.dream_badge": "SOÑADO",
   "dir.empty": "Aún no hay Vecinos aquí.",
+
+  // Step 16 (v2.0): Expanded wardrobe, Apartment Companions & Themed Cabs
+  "hat.frog_hood": "Gorro Rana",
+  "hat.flower_crown": "Corona Floral",
+  "hat.round_glasses": "Gafas",
+  "hat.cat_ears": "Orejas Gato",
+  "hat.sprout": "Brote",
+  "hat.ms.happy_2": "Nv.2 Feliz",
+  "hat.ms.happy_3": "Nv.3 Feliz",
+  "hat.ms.happy_5": "Nv.5 Feliz",
+  "hat.ms.album_3": "3 Especies",
+  "hat.ms.album_6": "6 Especies",
+  "pet.duckling": "Patito",
+  "pet.tabby_kitten": "Gatito",
+  "pet.tortoise": "Tortuga",
+  "pet.paper_lantern": "Farolillo",
+  "cab.default": "Ascensor Clásico",
+  "cab.glass_scenic": "Cristal Panorámico",
+  "cab.gold_artdeco": "Oro Art Déco",
+  "cab.wooden_vintage": "Madera Vintage",
+  "res.companion_slot": "Compañero de hogar",
 };

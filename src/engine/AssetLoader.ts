@@ -61,9 +61,12 @@ const SPRITE_MANIFEST: ReadonlyArray<readonly [string, string]> = [
   ["floor_retail", "floors/floor_retail.png"],
   ["floor_scaffolding", "floors/floor_scaffolding.png"],
   ["floor_service", "floors/floor_service.png"],
-  // Elevator (4)
+  // Elevator (4 + 3 v2.0 themed cabs)
   ["shaft_segment", "elevator/shaft_segment.png"],
   ["elevator_cab", "elevator/elevator_cab.png"],
+  ["cab_glass_scenic", "elevator/cab_glass_scenic.png"],
+  ["cab_gold_artdeco", "elevator/cab_gold_artdeco.png"],
+  ["cab_wooden_vintage", "elevator/cab_wooden_vintage.png"],
   ["arrow_up", "elevator/arrow_up.png"],
   ["arrow_down", "elevator/arrow_down.png"],
   // Decor (9)
@@ -76,12 +79,22 @@ const SPRITE_MANIFEST: ReadonlyArray<readonly [string, string]> = [
   ["floor_lamp", "decor/floor_lamp.png"],
   ["monstera_plant", "decor/monstera_plant.png"],
   ["record_player", "decor/record_player.png"],
-  // Hats (5)
+  // Hats & Accessories (5 + 5 v2.0)
   ["hat_chef", "hats/hat_chef.png"],
   ["hat_beanie", "hats/hat_beanie.png"],
   ["hat_leaf", "hats/hat_leaf.png"],
   ["hat_crown", "hats/hat_crown.png"],
   ["hat_beret", "hats/hat_beret.png"],
+  ["hat_frog_hood", "hats/hat_frog_hood.png"],
+  ["hat_flower_crown", "hats/hat_flower_crown.png"],
+  ["acc_round_glasses", "hats/acc_round_glasses.png"],
+  ["hat_cat_ears", "hats/hat_cat_ears.png"],
+  ["hat_sprout", "hats/hat_sprout.png"],
+  // Apartment Companions (4 v2.0 two-frame 16x8px sheets)
+  ["pet_duckling", "companions/pet_duckling.png"],
+  ["pet_tabby_kitten", "companions/pet_tabby_kitten.png"],
+  ["pet_tortoise", "companions/pet_tortoise.png"],
+  ["pet_paper_lantern", "companions/pet_paper_lantern.png"],
   // Minigames (6)
   ["coffee_cup", "minigames/coffee_cup.png"],
   ["teapot", "minigames/teapot.png"],
@@ -229,6 +242,37 @@ export class AssetLoader {
 
   public getSprite(key: string): HTMLImageElement | undefined {
     return this.sprites.get(key);
+  }
+
+  public drawSpriteFrame(
+    ctx: CanvasRenderingContext2D,
+    key: string,
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    flipX = false,
+  ): void {
+    const img = this.sprites.get(key);
+    if (!img) return;
+    const dx = Math.round(x);
+    const dy = Math.round(y);
+    const dw = Math.round(w);
+    const dh = Math.round(h);
+    ctx.imageSmoothingEnabled = false;
+    if (!flipX) {
+      ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+      return;
+    }
+    ctx.save();
+    ctx.translate(dx + dw, dy);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+    ctx.restore();
   }
 
   public drawSprite(

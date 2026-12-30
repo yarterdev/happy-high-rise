@@ -686,12 +686,342 @@ def generate_icons() -> None:
     ], {"o": INK, "R": CRIMSON, "W": IVORY, "G": GRAY, "C": DOVE}), "icons/news_badge.png")
 
 
+def generate_v2_hats() -> None:
+    """Step 16: 5 new universal 14x10px hats & accessories."""
+    # hat_frog_hood.png
+    save_img(draw_ascii_sprite([
+        "..ooo....ooo..",
+        ".oWWWo..oWWWo.",
+        ".oWoWo..oWoWo.",
+        ".oGGGGooGGGG..",
+        "oGLLLLGGLLLLGo",
+        "oGLGLLLLLLGLGo",
+        "oGLLoLLLLoLLGo",
+        "oGPPGLLLLGPPGo",
+        ".oGGGGGGGGGGoo",
+        "..oooooooooo..",
+    ], {"o": INK, "W": WHITE, "G": EMERALD_MID, "L": LEAF, "P": PINK}), "hats/hat_frog_hood.png")
+
+    # hat_flower_crown.png
+    save_img(draw_ascii_sprite([
+        "..............",
+        "..oo..oo..oo..",
+        ".oPWooGYooWP..",
+        ".oPPooYYooPPo.",
+        "oLoLLoLLoLLoLo",
+        "oGGLGGLGGLGGGo",
+        "oGLGGLGGLGGLGo",
+        ".oooooooooooo.",
+        "..............",
+        "..............",
+    ], {"o": INK, "P": PINK, "W": WHITE, "G": LEAF, "L": LIME, "Y": GOLD}), "hats/hat_flower_crown.png")
+
+    # acc_round_glasses.png (transparent lenses with subtle aqua glint!)
+    save_img(draw_ascii_sprite([
+        "..............",
+        "..............",
+        "..............",
+        "..oooo..oooo..",
+        ".oYYYYooYYYYo.",
+        ".oY.SYooY.SYo.",
+        ".oY..YooY..Yo.",
+        ".oYYYY..YYYYo.",
+        "..oooo..oooo..",
+        "..............",
+    ], {"o": INK, "Y": GOLD, "S": SKY}), "hats/acc_round_glasses.png")
+
+    # hat_cat_ears.png
+    save_img(draw_ascii_sprite([
+        ".oo........oo.",
+        "oAAo......oAAo",
+        "oAPAo....oAPAo",
+        "oAPPAooooAPPAo",
+        ".oAAoOOOOoAAo.",
+        "..oOOOOOOOOo..",
+        "..oBDDDDDDBo..",
+        "..oooooooooo..",
+        "..............",
+        "..............",
+    ], {"o": INK, "A": APRICOT, "P": PINK, "O": ORANGE, "B": CARAMEL, "D": WALNUT}), "hats/hat_cat_ears.png")
+
+    # hat_sprout.png
+    save_img(draw_ascii_sprite([
+        "..ooo....ooo..",
+        ".oLLLo..oLLLo.",
+        "oLGGGLooLGGGLo",
+        ".oGGGGooGGGG..",
+        "..ooooGGoooo..",
+        "......oGo.....",
+        "......oGo.....",
+        "......oDo.....",
+        "......ooo.....",
+        "..............",
+    ], {"o": INK, "L": LIME, "G": LEAF, "D": EMERALD_MID}), "hats/hat_sprout.png")
+
+
+def generate_companions() -> None:
+    """Step 16: 4 tiny apartment companions as 16x8px 2-frame horizontal sheets (8x8px per frame)."""
+    # pet_duckling.png (golden duckling standing / hopping)
+    save_img(draw_ascii_sprite([
+        "..ooo.....ooo...",
+        ".oYYYo...oYYYo..",
+        "oYoYYYo.oYoYYYo.",
+        "oBYYYYo.oBYYYYo.",
+        ".oYBBYo..oYBBYo.",
+        ".oYYYYo...oooo..",
+        "..o.o.o...o..o..",
+        "..ooooo.........",
+    ], {"o": INK, "Y": GOLD, "B": APRICOT}), "companions/pet_duckling.png")
+
+    # pet_tabby_kitten.png (orange tabby kitten standing / hopping w/ curled tail)
+    save_img(draw_ascii_sprite([
+        ".oo..o...oo..o..",
+        "oAAooAo.oAAooAo.",
+        "oAoAoAo.oAoAoAo.",
+        "oAPAPAo.oAPAPAo.",
+        ".oOOOo...oOOOo.o",
+        ".oOCOo...oOCOo.o",
+        ".o.o.o...ooooo..",
+        ".ooooo..........",
+    ], {"o": INK, "A": APRICOT, "O": ORANGE, "C": CREAM, "P": PINK}), "companions/pet_tabby_kitten.png")
+
+    # pet_tortoise.png (cute leaf-shell tortoise walking / stepping)
+    save_img(draw_ascii_sprite([
+        "................",
+        "..oooo....oooo..",
+        ".oLGGGo..oLGGGo.",
+        "oGGLGGGo.oGLGGGo",
+        "oGGGGGGooGGGGGG.",
+        "oDDDDDDooDDDDDDo",
+        ".oGo.oGo..oGo.oo",
+        ".ooo.ooo..ooo...",
+    ], {"o": INK, "L": LIME, "G": LEAF, "D": EMERALD_MID}), "companions/pet_tortoise.png")
+
+    # pet_paper_lantern.png (glowing floating paper lantern bobbing low / high w/ sparkle)
+    save_img(draw_ascii_sprite([
+        "..........oGo...",
+        "..oooo...oRRRo..",
+        ".oRRRRo..oRYRo.Y",
+        ".oRYYRo..oRRRo..",
+        ".oRRRRo...oYo...",
+        "..oYYo....oGo...",
+        "...oGo.....o....",
+        "...o............",
+    ], {"o": INK, "R": CRIMSON, "Y": GOLD, "G": GOLD_DARK}), "companions/pet_paper_lantern.png")
+
+
+def generate_themed_cabs() -> None:
+    """Step 16: 3 unlockable 30x46px themed elevator cabs matching elevator_cab.png geometry."""
+    w, h = 30, 46
+
+    def base_cab_canvas() -> tuple[Image.Image, object]:
+        im = Image.new("RGBA", (w, h), CLEAR)
+        px = im.load()
+        # Top pulley mount (y=2..9)
+        for y in range(2, 10):
+            for x in range(13, 17):
+                px[x, y] = GOLD_DARK if (x in (13, 16) or y == 2) else GOLD_MID
+        for y in range(2, 10):
+            px[19, y] = STONE
+        return im, px
+
+    # 1. cab_glass_scenic.png — brass/steel panoramic cab with TRANSPARENT alpha=0 glass panes!
+    im, px = base_cab_canvas()
+    # Arched dome cap
+    for x in range(6, 24):
+        px[x, 8] = INK
+        px[x, 9] = AQUA if 8 <= x <= 21 else GOLD_MID
+    for x in range(0, w):
+        px[x, 10] = INK
+        px[x, 11] = GOLD if 1 <= x <= 28 else INK
+    # Side vertical brass pillars (x=1..3, x=26..28), leaving x=4..25 COMPLETELY TRANSPARENT (alpha=0)!
+    for y in range(12, 40):
+        px[1, y] = INK
+        px[2, y] = GOLD_MID if y % 4 != 0 else GOLD_DARK
+        px[3, y] = INK
+        px[26, y] = INK
+        px[27, y] = GOLD_MID if y % 4 != 0 else GOLD_DARK
+        px[28, y] = INK
+    # Ultra-slim translucent-free center mullion glint ONLY on top/bottom edges so center stays alpha=0!
+    for x in range(4, 26):
+        px[x, 12] = GOLD_DARK
+        px[x, 13] = INK
+        px[x, 38] = INK
+        px[x, 39] = GOLD_MID
+    # Crisp 1px diagonal sky-glint pixels on glass corners
+    px[5, 15] = WHITE; px[6, 14] = WHITE
+    px[5, 16] = SKY
+    px[23, 35] = SKY; px[24, 34] = WHITE
+    # Solid steel/brass floor deck (y=40..42)
+    for x in range(0, w):
+        px[x, 40] = GOLD if 1 <= x <= 28 else INK
+        px[x, 41] = SLATE_DARK if 1 <= x <= 28 else INK
+        px[x, 42] = INK if 1 <= x <= 28 else CLEAR
+    save_img(im, "elevator/cab_glass_scenic.png")
+
+    # 2. cab_gold_artdeco.png — gilded Art-Deco luxury brass/gold cab with sunburst transom
+    im, px = base_cab_canvas()
+    # Stepped Art-Deco crown
+    for x in range(9, 21):
+        px[x, 7] = INK
+        px[x, 8] = BUTTER if 11 <= x <= 18 else GOLD
+    for x in range(5, 25):
+        px[x, 9] = INK if x in (5, 24) else GOLD_MID
+    for x in range(0, w):
+        px[x, 10] = INK
+        px[x, 11] = BUTTER if 1 <= x <= 28 else INK
+    # Solid gilded paneled cabin body
+    for y in range(12, 40):
+        for x in range(1, 29):
+            if x in (1, 28):
+                px[x, y] = INK
+            elif x in (2, 27):
+                px[x, y] = GOLD
+            elif x in (3, 26):
+                px[x, y] = GOLD_DARK
+            elif y <= 16:
+                # Art-Deco fan sunburst motif
+                dx = abs(x - 14.5)
+                px[x, y] = BUTTER if (int(dx + y) % 3 == 0) else WALNUT
+            elif y in (17, 38):
+                px[x, y] = GOLD
+            elif y == 18 or y == 39:
+                px[x, y] = GOLD_DARK
+            elif x == 14 or x == 15:
+                px[x, y] = GOLD_DARK
+            else:
+                px[x, y] = WALNUT if (x in (4, 25) or y % 8 == 0) else ESPRESSO
+    # Door brass chevron diamond handle motif
+    for (hx, hy) in ((12, 27), (13, 26), (13, 28), (16, 26), (16, 28), (17, 27)):
+        px[hx, hy] = GOLD
+    # Base plinth
+    for x in range(0, w):
+        px[x, 40] = GOLD if 1 <= x <= 28 else INK
+        px[x, 41] = ESPRESSO if 1 <= x <= 28 else INK
+        px[x, 42] = INK if 1 <= x <= 28 else CLEAR
+    save_img(im, "elevator/cab_gold_artdeco.png")
+
+    # 3. cab_wooden_vintage.png — cozy oak/walnut paneled timber cab with warm lantern transom
+    im, px = base_cab_canvas()
+    # Rounded timber roof cap
+    for x in range(7, 23):
+        px[x, 8] = INK
+        px[x, 9] = CEDAR if 8 <= x <= 21 else WALNUT
+    for x in range(0, w):
+        px[x, 10] = INK
+        px[x, 11] = CARAMEL if 1 <= x <= 28 else INK
+    for y in range(12, 40):
+        for x in range(1, 29):
+            if x in (1, 28):
+                px[x, y] = INK
+            elif x in (2, 27):
+                px[x, y] = OAK
+            elif x in (3, 26):
+                px[x, y] = WALNUT
+            elif 13 <= y <= 17:
+                # Warm frosted transom lantern strip
+                if y in (13, 17):
+                    px[x, y] = WALNUT
+                elif 7 <= x <= 22:
+                    px[x, y] = BUTTER if y == 15 else TAN
+                else:
+                    px[x, y] = CEDAR
+            elif y == 18 or y == 39:
+                px[x, y] = WALNUT
+            elif x in (14, 15):
+                px[x, y] = ESPRESSO
+            elif (x in (5, 12, 17, 24) and 20 <= y <= 37) or y in (20, 37):
+                px[x, y] = WALNUT
+            else:
+                px[x, y] = OAK if ((x + y) % 5 != 0) else CEDAR
+    # Brass rivets on corners & handles
+    for (rx, ry) in ((2, 13), (27, 13), (2, 38), (27, 38)):
+        px[rx, ry] = GOLD
+    for ry in range(26, 30):
+        px[12, ry] = GOLD
+        px[17, ry] = GOLD
+    for x in range(0, w):
+        px[x, 40] = CARAMEL if 1 <= x <= 28 else INK
+        px[x, 41] = WALNUT if 1 <= x <= 28 else INK
+        px[x, 42] = INK if 1 <= x <= 28 else CLEAR
+    save_img(im, "elevator/cab_wooden_vintage.png")
+
+
+def build_contact_sheet_v2() -> None:
+    """Build _contact_sheet_v2.png showing all 12 Step 16 assets at 1x and 4x over transparency checkerboard."""
+    items = [
+        ("hat_frog_hood", "hats/hat_frog_hood.png"),
+        ("hat_flower_crown", "hats/hat_flower_crown.png"),
+        ("acc_round_glasses", "hats/acc_round_glasses.png"),
+        ("hat_cat_ears", "hats/hat_cat_ears.png"),
+        ("hat_sprout", "hats/hat_sprout.png"),
+        ("pet_duckling (2f)", "companions/pet_duckling.png"),
+        ("pet_tabby_kitten (2f)", "companions/pet_tabby_kitten.png"),
+        ("pet_tortoise (2f)", "companions/pet_tortoise.png"),
+        ("pet_paper_lantern (2f)", "companions/pet_paper_lantern.png"),
+        ("cab_glass_scenic", "elevator/cab_glass_scenic.png"),
+        ("cab_gold_artdeco", "elevator/cab_gold_artdeco.png"),
+        ("cab_wooden_vintage", "elevator/cab_wooden_vintage.png"),
+    ]
+    sheet_w, sheet_h = 820, 620
+    sheet = Image.new("RGBA", (sheet_w, sheet_h), (42, 36, 48, 255))
+    draw = ImageDraw.Draw(sheet)
+
+    def paste_checker(src: Image.Image, x: int, y: int, scale: int) -> None:
+        tw, th = src.width * scale, src.height * scale
+        cell = max(4, scale * 2)
+        for yy in range(0, th, cell):
+            for xx in range(0, tw, cell):
+                c = (212, 206, 198, 255) if ((xx // cell + yy // cell) % 2 == 0) else (166, 160, 152, 255)
+                draw.rectangle([x + xx, y + yy, min(x + tw - 1, x + xx + cell - 1), min(y + th - 1, y + yy + cell - 1)], fill=c)
+        scaled = src.resize((tw, th), Image.Resampling.NEAREST)
+        sheet.alpha_composite(scaled, (x, y))
+        draw.rectangle([x - 1, y - 1, x + tw, y + th], outline=(245, 235, 214, 255))
+
+    draw.text((20, 16), "Happy High-Rise — Step 16 (v2.0) Contact Sheet  [1x & 4x over transparency checkerboard]", fill=(255, 240, 205, 255))
+
+    # Row 1: 5 Hats & Accessories
+    draw.text((20, 48), "Universal Hats & Accessories (14x10px):", fill=(247, 201, 72, 255))
+    for i, (label, rel) in enumerate(items[:5]):
+        im = Image.open(OUT_DIR / rel).convert("RGBA")
+        bx = 24 + i * 158
+        paste_checker(im, bx, 76, 1)
+        paste_checker(im, bx + 28, 70, 4)
+        draw.text((bx, 118), label, fill=(239, 229, 209, 255))
+
+    # Row 2: 4 Tiny Apartment Companions (16x8px two-frame sheets)
+    draw.text((20, 158), "Apartment Companions (8x8px x 2 frames = 16x8px):", fill=(247, 201, 72, 255))
+    for i, (label, rel) in enumerate(items[5:9]):
+        im = Image.open(OUT_DIR / rel).convert("RGBA")
+        bx = 24 + i * 195
+        paste_checker(im, bx, 186, 1)
+        paste_checker(im, bx + 28, 180, 4)
+        draw.text((bx, 224), label, fill=(239, 229, 209, 255))
+
+    # Row 3: 3 Themed Elevator Cabs (30x46px)
+    draw.text((20, 266), "Themed Elevator Cabs (30x46px — note cab_glass_scenic alpha=0 glass panes):", fill=(247, 201, 72, 255))
+    for i, (label, rel) in enumerate(items[9:]):
+        im = Image.open(OUT_DIR / rel).convert("RGBA")
+        bx = 32 + i * 255
+        paste_checker(im, bx, 300, 1)
+        paste_checker(im, bx + 52, 294, 4)
+        draw.text((bx + 20, 492), label, fill=(239, 229, 209, 255))
+
+    out_path = REPO_ROOT / "_contact_sheet_v2.png"
+    sheet.save(out_path, format="PNG")
+    print(f"[OK] {out_path.name} -> {sheet.size[0]}x{sheet.size[1]}px")
+
+
 def main() -> None:
     generate_ui_9slices()
     generate_elevator_and_scaffolding()
     generate_hats()
+    generate_v2_hats()
+    generate_companions()
+    generate_themed_cabs()
     generate_icons()
-    print("[DONE] Generated all 40 UI/Elevator/Scaffolding/Hat/Icon sprites!")
+    build_contact_sheet_v2()
+    print("[DONE] Generated all v1.0 + Step 16 (v2.0) UI/Hat/Companion/Cab sprites & _contact_sheet_v2.png!")
 
 
 if __name__ == "__main__":

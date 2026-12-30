@@ -9,6 +9,7 @@ import {
   SLAB_HEIGHT,
   VIEWPORT_H,
 } from "../config/ThemeConstants";
+import { resolveFloorSpriteKey } from "../data/visualCatalog";
 import type { AssetLoader } from "../engine/AssetLoader";
 import type { FloorData, FloorType } from "../models/GameTypes";
 import { t } from "../systems/I18n";
@@ -103,7 +104,7 @@ export class FloorRenderer {
     } else {
       ctx.fillStyle = PALETTE.inkOutline;
       ctx.fillRect(fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
-      this.assets.drawSprite(ctx, floor.spriteKey, fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
+      this.assets.drawSprite(ctx, resolveFloorSpriteKey(floor), fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
     }
 
     // Construction scaffolding overlay + scaling 1-5 Crystal HURRY button

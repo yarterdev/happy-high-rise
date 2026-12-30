@@ -24,7 +24,7 @@ export const fr: Record<LocaleKey, string> = {
   "menu.connect": "Stats",
   "menu.inventory": "Inventaire",
   "menu.daily_gift": "Cristaux",
-  "menu.towertalk": "Notes Voisins",
+  "menu.towertalk": "Tableau de la Tour",
   "menu.missions": "Missions",
   "menu.achievements": "Succès",
   "menu.quick_jump": "Accès rapide",
@@ -101,7 +101,7 @@ export const fr: Record<LocaleKey, string> = {
   "mission.starter.desc": "Livrez {count} Voisin avec l'ascenseur.",
 
   // TowerTalk
-  "towertalk.title": "Notes Voisins",
+  "towertalk.title": "Tableau de la Tour",
   "towertalk.welcome": "Bienvenue à Happy High-Rise ! Le café est chaud au Whisker Cafe.",
   "towertalk.evicted": "{name} a déménagé dans une nouvelle ville et vous salue.",
   "towertalk.floor_built": "{floor} ouvre ses portes !",
@@ -124,7 +124,7 @@ export const fr: Record<LocaleKey, string> = {
   // Événements de recherche
   "bounty.theme.hide_and_seek": "Cache-cache",
   "bounty.theme.special_delivery": "Livraison spéciale",
-  "bounty.theme.towertalk_spotlight": "À la une Voisins",
+  "bounty.theme.towertalk_spotlight": "À la une du Tableau",
   "bounty.find": "{theme} : Trouvez {name} pour +{crystals} Cristal !",
 
   // Fenêtre nouvel étage
@@ -473,7 +473,7 @@ export const fr: Record<LocaleKey, string> = {
   "bubble.pink.goofy": "Blague Rigolote",
   "bubble.pink.bold": "Invitation Audacieuse",
   "bubble.pink.success_title": "UN NOUVEAU COUPLE !",
-  "bubble.pink.success_desc": "{a} et {b} ont rougi et forment un Couple ! Notes Voisins et les Infos s'enflamment !",
+  "bubble.pink.success_desc": "{a} et {b} ont rougi et forment un Couple ! Tableau de la Tour et les Infos s'enflamment !",
   "bubble.pink.couple_toast": "{a} & {b} forment un Couple !",
   "bubble.pink.move_together": "EMMÉNAGER ENSEMBLE",
   "bubble.pink.moved_done": "Ensemble à E{floor} !",
@@ -567,7 +567,7 @@ export const fr: Record<LocaleKey, string> = {
   "help.sec.sublevels.title": "Sous-sols, Mini-jeux & Quêtes",
   "help.sec.sublevels.1": "Creusez sous l'accueil : Métro, Sources chaudes, Jazz & Coffre du jour.",
   "help.sec.sublevels.2": "Réussissez Servir, Nettoyer & Trier jusqu'à 2.0x de qualité.",
-  "help.sec.sublevels.3": "Repérez les événements du Maire Chat (Cache-cache, Livraison, À la une Voisins).",
+  "help.sec.sublevels.3": "Repérez les événements du Maire Chat (Cache-cache, Livraison, À la une du Tableau).",
   "help.sec.extras.title": "Toit, Chapeaux, Photo & Sauvegardes",
   "help.sec.extras.1": "Montez au sommet pour la Terrasse et ses 4 décors en Cristaux.",
   "help.sec.extras.2": "Habillez vos Voisins et décorez. Touchez l'appareil pour le Mode Photo.",
@@ -588,4 +588,25 @@ export const fr: Record<LocaleKey, string> = {
   "dir.filter_dream": "Rêvé",
   "dir.dream_badge": "RÊVÉ",
   "dir.empty": "Aucun Voisin correspondant.",
+
+  // Step 16 (v2.0): Expanded wardrobe, Apartment Companions & Themed Cabs
+  "hat.frog_hood": "Capuche Grenouille",
+  "hat.flower_crown": "Couronne Fleurs",
+  "hat.round_glasses": "Lunettes",
+  "hat.cat_ears": "Oreilles Chat",
+  "hat.sprout": "Pousse",
+  "hat.ms.happy_2": "Niv.2 Joie",
+  "hat.ms.happy_3": "Niv.3 Joie",
+  "hat.ms.happy_5": "Niv.5 Joie",
+  "hat.ms.album_3": "3 Espèces",
+  "hat.ms.album_6": "6 Espèces",
+  "pet.duckling": "Caneton",
+  "pet.tabby_kitten": "Chaton",
+  "pet.tortoise": "Tortue",
+  "pet.paper_lantern": "Lanterne",
+  "cab.default": "Cabine Classique",
+  "cab.glass_scenic": "Verre Panoramique",
+  "cab.gold_artdeco": "Or Art Déco",
+  "cab.wooden_vintage": "Bois Vintage",
+  "res.companion_slot": "Compagnon d'appart",
 };

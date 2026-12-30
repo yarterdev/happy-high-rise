@@ -6,6 +6,7 @@ import {
   ROOM_HEIGHT,
   SHAFT_WIDTH,
 } from "../config/ThemeConstants";
+import { resolveFloorSpriteKey } from "../data/visualCatalog";
 import type { AssetLoader } from "../engine/AssetLoader";
 import type { FloorData } from "../models/GameTypes";
 import { GameManager } from "../systems/GameManager";
@@ -85,7 +86,7 @@ export class CommercialFloor {
 
     ctx.fillStyle = PALETTE.inkOutline;
     ctx.fillRect(fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
-    this.assets.drawSprite(ctx, floor.spriteKey, fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
+    this.assets.drawSprite(ctx, resolveFloorSpriteKey(floor), fx, roomY, FLOOR_WIDTH, ROOM_HEIGHT);
 
     // Subtle couple synergy badge in bottom-left when a Couple works together here
     if (floor.constructionRemainingSec <= 0 && floor.coupleBonusActive) {

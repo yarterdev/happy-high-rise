@@ -3994,3 +3994,35 @@ body.large-text #modal-root {
   gap: calc(2px * var(--ui-scale));
 }
 
+/* Step 16: Apartment Companion slot (shows frame 0 of 16x8px two-frame sheet) */
+.hhr-companion-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(5px * var(--ui-scale));
+}
+
+.hhr-comp-thumb {
+  width: calc(24px * var(--ui-scale));
+  height: calc(24px * var(--ui-scale));
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  background: #e9d9b8;
+  border: 1px solid var(--walnut-wood);
+  flex-shrink: 0;
+}
+
+.hhr-comp-thumb img {
+  width: calc(48px * var(--ui-scale));
+  height: calc(24px * var(--ui-scale));
+  max-width: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hhr-hat-btn small.is-milestone {
+  font-size: 0.44em;
+  color: var(--walnut-wood);
+}
+

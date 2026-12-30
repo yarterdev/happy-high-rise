@@ -1,4 +1,5 @@
 import { DECOR_CATALOG, HAT_CATALOG } from "../config/CosmeticCatalog";
+import { COMPANION_CATALOG } from "../data/visualCatalog";
 import { AssetLoader } from "../engine/AssetLoader";
 import { getHeadTopOffset } from "../entities/NPCEntity";
 import type { CommercialCategory, DecorSlot, FloorData, NeighborData } from "../models/GameTypes";
@@ -527,6 +528,10 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
         const label = document.createElement("small");
         if (unlocked) {
           label.textContent = t(hatItem.nameKey);
+        } else if (hatItem.unlockMilestone) {
+          btn.title = `${t(hatItem.nameKey)} — ${t(hatItem.unlockMilestone.labelKey)}`;
+          label.className = "is-milestone";
+          label.appendChild(createInlineCurrency("coin", hatItem.unlockCostCoins));
         } else {
           label.appendChild(createInlineCurrency("coin", hatItem.unlockCostCoins));
         }
@@ -625,6 +630,66 @@ export function openResidentialInspectModal(options: OpenResidentialInspectOptio
 
       wrap.appendChild(grid);
     }
+
+    // Step 16: 4th Apartment Companion slot (tiny 8x8px two-frame critters!)
+    const compLbl = document.createElement("div");
+    compLbl.className = "hhr-section-label";
+    compLbl.textContent = t("res.companion_slot");
+    wrap.appendChild(compLbl);
+
+    const compGrid = document.createElement("div");
+    compGrid.className = "hhr-companion-grid";
+    for (const spec of COMPANION_CATALOG) {
+      const unlocked = state.unlockedCompanions.includes(spec.id);
+      const equipped = floor.companionId === spec.id;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `hhr-decor-card${equipped ? " is-selected" : ""}`;
+      btn.dataset.companionId = spec.id;
+
+      const thumb = document.createElement("div");
+      thumb.className = "hhr-comp-thumb";
+      const im = document.createElement("img");
+      im.src = AssetLoader.resolveAssetUrl(spec.spritePath);
+      im.alt = t(spec.nameKey);
+      im.draggable = false;
+      thumb.appendChild(im);
+
+      const nm = document.createElement("strong");
+      nm.textContent = t(spec.nameKey);
+
+      const badge = document.createElement("small");
+      badge.className = equipped ? "hhr-bal-ok" : "";
+      if (equipped) {
+        badge.textContent = t("res.equipped");
+      } else if (unlocked) {
+        badge.textContent = t("res.equip");
+      } else {
+        badge.appendChild(createInlineCurrency("coin", spec.unlockCostCoins));
+      }
+
+      btn.append(thumb, nm, badge);
+      btn.addEventListener("click", () => {
+        if (equipped) {
+          gm.equipFloorCompanion(floorIndex, null);
+          AudioManager.getInstance().playTap();
+          return;
+        }
+        if (!unlocked) {
+          if (!gm.unlockCompanion(spec.id)) {
+            AudioManager.getInstance().playError();
+            showInlineStatus(t("res.not_enough_coins", { cost: spec.unlockCostCoins }));
+            return;
+          }
+        }
+        if (gm.equipFloorCompanion(floorIndex, spec.id)) {
+          AudioManager.getInstance().playCoin();
+          AudioManager.getInstance().haptic(8);
+        }
+      });
+      compGrid.appendChild(btn);
+    }
+    wrap.appendChild(compGrid);
 
     return wrap;
   };

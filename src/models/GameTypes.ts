@@ -17,7 +17,30 @@ export type SpeciesId =
 
 export type VipType = "big_spender" | "level_mover" | "celebrity";
 
-export type HatId = "none" | "hat_chef" | "hat_beanie" | "hat_leaf" | "hat_crown" | "hat_beret";
+export type HatId =
+  | "none"
+  | "hat_chef"
+  | "hat_beanie"
+  | "hat_leaf"
+  | "hat_crown"
+  | "hat_beret"
+  | "hat_frog_hood"
+  | "hat_flower_crown"
+  | "acc_round_glasses"
+  | "hat_cat_ears"
+  | "hat_sprout";
+
+export type CompanionId =
+  | "pet_duckling"
+  | "pet_tabby_kitten"
+  | "pet_tortoise"
+  | "pet_paper_lantern";
+
+export type CabId =
+  | "cab_default"
+  | "cab_glass_scenic"
+  | "cab_gold_artdeco"
+  | "cab_wooden_vintage";
 
 export type DecorSlot = "wall" | "floor" | "accent";
 
@@ -102,6 +125,8 @@ export interface NeighborData {
   pocketItems: PocketItemId[];
   activeProblem: ProblemBubbleData | null;
   harmonyBoostUntilMs: number;
+  /** Step 16 v2.0 assigned apartment companion */
+  companionId?: CompanionId | null;
 }
 
 export interface StockTierData {
@@ -129,9 +154,13 @@ export interface FloorData {
   type: FloorType;
   name: string;
   spriteKey: string;
+  /** Step 16 visual registry variant index (defaults to 0 for backward compatibility). */
+  variantId?: number;
   residentIds: string[];
   workerIds: Array<string | null>;
   decor: FloorDecorState;
+  /** Step 16 4th apartment companion slot (or awarded to Couples). */
+  companionId?: CompanionId | null;
   stockTiers: StockTierData[];
   constructionRemainingSec: number;
   constructionTotalSec: number;
@@ -254,6 +283,11 @@ export interface SaveState {
   snackPantry: Record<SnackId, number>;
   rooftop: RooftopState;
   subLevels: SubLevelState;
+  /** Step 16 / v2.0 schemaVersion 4 fields */
+  unlockedCompanions: CompanionId[];
+  unlockedCabs: CabId[];
+  equippedCabId: CabId;
+  seenTips: string[];
 }
 
 export type RooftopPropId =
@@ -339,6 +373,25 @@ export const ALL_HATS: readonly HatId[] = [
   "hat_leaf",
   "hat_crown",
   "hat_beret",
+  "hat_frog_hood",
+  "hat_flower_crown",
+  "acc_round_glasses",
+  "hat_cat_ears",
+  "hat_sprout",
+] as const;
+
+export const ALL_COMPANIONS: readonly CompanionId[] = [
+  "pet_duckling",
+  "pet_tabby_kitten",
+  "pet_tortoise",
+  "pet_paper_lantern",
+] as const;
+
+export const ALL_CABS: readonly CabId[] = [
+  "cab_default",
+  "cab_glass_scenic",
+  "cab_gold_artdeco",
+  "cab_wooden_vintage",
 ] as const;
 
 export const ALL_DECOR: readonly DecorId[] = [

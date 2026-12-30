@@ -1,6 +1,8 @@
 import { SAVE_STORAGE_KEY } from "../config/ThemeConstants";
 import { BigNumber } from "../models/BigNumber";
 import {
+  ALL_CABS,
+  ALL_COMPANIONS,
   ALL_DECOR,
   ALL_HATS,
   ALL_ROOFTOP_PROPS,
@@ -8,6 +10,8 @@ import {
   ALL_SUBLEVELS,
   createStarterAchievements,
   pickRandomSublevelName,
+  type CabId,
+  type CompanionId,
   type RooftopPropId,
   type SaveState,
   type SnackId,
@@ -17,7 +21,7 @@ import {
 import { detectBrowserLanguage } from "./I18n";
 import { createEmptySnackPantry, ensureNeighborSocialFields } from "./SocialSystem";
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 export const AUTO_SAVE_INTERVAL_MS = 15_000;
 
 export type DefaultStateFactory = () => SaveState;
@@ -45,8 +49,8 @@ function sanitizeSettings(raw: unknown): UserSettings {
 }
 
 /**
- * Validates and migrates raw parsed save data into a strict v1 SaveState.
- * Returns null if the input is structurally invalid/corrupt.
+ * Validates and migrates raw parsed save data (versions 1..3 -> 4) into a strict SaveState.
+ * Zero lost Coins, Crystals, floors, or Neighbors. Returns null if structurally corrupt.
  */
 export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactory): SaveState | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -62,15 +66,26 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
 
   const base = createDefaultState();
   const migratedFloors = (src.floors as SaveState["floors"]).map((floor) => {
+    const nextFloor = {
+      ...floor,
+      variantId:
+        typeof floor.variantId === "number" && Number.isFinite(floor.variantId) && floor.variantId >= 0
+          ? Math.floor(floor.variantId)
+          : 0,
+      companionId:
+        floor.companionId && ALL_COMPANIONS.includes(floor.companionId)
+          ? floor.companionId
+          : null,
+    };
     if (
-      floor &&
-      (floor.floorIndex === -1 || floor.type === "cargo_bay") &&
-      typeof floor.name === "string" &&
-      floor.name.trim().toUpperCase() === "CARGO BAY"
+      nextFloor &&
+      (nextFloor.floorIndex === -1 || nextFloor.type === "cargo_bay") &&
+      typeof nextFloor.name === "string" &&
+      nextFloor.name.trim().toUpperCase() === "CARGO BAY"
     ) {
-      return { ...floor, name: pickRandomSublevelName() };
+      return { ...nextFloor, name: pickRandomSublevelName() };
     }
-    return floor;
+    return nextFloor;
   });
   const coins = BigNumber.fromJSON(src.coins ?? base.coins);
   const totalCoins = BigNumber.fromJSON(src.totalCoinsEarned ?? coins.toJSON());
@@ -92,13 +107,44 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
       )
     : base.unlockedDecor;
 
+  const unlockedCompanions = Array.isArray(src.unlockedCompanions)
+    ? Array.from(
+        new Set(
+          src.unlockedCompanions.filter((c): c is CompanionId =>
+            ALL_COMPANIONS.includes(c as CompanionId),
+          ),
+        ),
+      )
+    : [];
+
+  const rawCabs = Array.isArray(src.unlockedCabs)
+    ? src.unlockedCabs.filter((c): c is CabId => ALL_CABS.includes(c as CabId))
+    : [];
+  const unlockedCabs: CabId[] = Array.from(new Set<CabId>(["cab_default", ...rawCabs]));
+  const equippedCabId: CabId =
+    typeof src.equippedCabId === "string" &&
+    unlockedCabs.includes(src.equippedCabId as CabId)
+      ? (src.equippedCabId as CabId)
+      : "cab_default";
+
+  const seenTips = Array.isArray(src.seenTips)
+    ? Array.from(new Set(src.seenTips.filter((t): t is string => typeof t === "string")))
+    : [];
+
   const towerTalk = Array.isArray(src.towerTalk)
     ? (src.towerTalk as SaveState["towerTalk"]).slice(0, 50)
     : base.towerTalk;
 
-  const migratedNeighbors = (src.neighbors as SaveState["neighbors"]).map((n) =>
-    ensureNeighborSocialFields(n),
-  );
+  const migratedNeighbors = (src.neighbors as SaveState["neighbors"]).map((n) => {
+    const social = ensureNeighborSocialFields(n);
+    return {
+      ...social,
+      companionId:
+        social.companionId && ALL_COMPANIONS.includes(social.companionId)
+          ? social.companionId
+          : null,
+    };
+  });
 
   const snackPantry = createEmptySnackPantry();
   if (src.snackPantry && typeof src.snackPantry === "object" && !Array.isArray(src.snackPantry)) {
@@ -230,6 +276,10 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
       vaultLastClaimDateStr,
       hotSpringHarmonyUntilMs,
     },
+    unlockedCompanions,
+    unlockedCabs,
+    equippedCabId,
+    seenTips,
   };
 }
 

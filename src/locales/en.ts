@@ -22,7 +22,7 @@ export const en = {
   "menu.connect": "Stats",
   "menu.inventory": "Inventory",
   "menu.daily_gift": "Get Crystals",
-  "menu.towertalk": "Neighbor Notes",
+  "menu.towertalk": "Tower Bulletin",
   "menu.missions": "Missions",
   "menu.achievements": "Achievements",
   "menu.quick_jump": "Quick Jump",
@@ -99,7 +99,7 @@ export const en = {
   "mission.starter.desc": "Deliver {count} Neighbor using the elevator.",
 
   // TowerTalk
-  "towertalk.title": "Neighbor Notes",
+  "towertalk.title": "Tower Bulletin",
   "towertalk.welcome": "Welcome to Happy High-Rise! Coffee is warm at Whisker Cafe.",
   "towertalk.evicted": "{name} moved to a cozy new town and waved goodbye.",
   "towertalk.floor_built": "{floor} is open for cozy visits!",
@@ -122,7 +122,7 @@ export const en = {
   // Seek-and-Find Events
   "bounty.theme.hide_and_seek": "Hide & Seek",
   "bounty.theme.special_delivery": "Special Delivery",
-  "bounty.theme.towertalk_spotlight": "Neighbor Notes Spotlight",
+  "bounty.theme.towertalk_spotlight": "Tower Bulletin Spotlight",
   "bounty.find": "{theme}: Find {name} for +{crystals} Crystal!",
 
   // Add Level modal
@@ -471,7 +471,7 @@ export const en = {
   "bubble.pink.goofy": "Goofy Joke",
   "bubble.pink.bold": "Bold Invite",
   "bubble.pink.success_title": "IT'S A COUPLE!",
-  "bubble.pink.success_desc": "{a} and {b} blushed and became a Couple! Neighbor Notes & Mayor Cat's News Desk are buzzing!",
+  "bubble.pink.success_desc": "{a} and {b} blushed and became a Couple! Tower Bulletin & Mayor Cat's News Desk are buzzing!",
   "bubble.pink.couple_toast": "{a} & {b} are now a Couple!",
   "bubble.pink.move_together": "MOVE IN TOGETHER",
   "bubble.pink.moved_done": "Living Together on F{floor}!",
@@ -565,7 +565,7 @@ export const en = {
   "help.sec.sublevels.title": "Sub-Levels, Minigames & Seek-and-Find",
   "help.sec.sublevels.1": "Excavate downward below Arrivals for Subway Rush Hours, Hot Spring steam, Jazz sales & daily Vault loot.",
   "help.sec.sublevels.2": "Complete Pour, Clean & Sort restock minigames for quality multipliers up to 2.0x.",
-  "help.sec.sublevels.3": "Watch for Mayor Cat's cozy Seek-and-Find events (Hide & Seek, Special Delivery, Neighbor Notes Spotlight).",
+  "help.sec.sublevels.3": "Watch for Mayor Cat's cozy Seek-and-Find events (Hide & Seek, Special Delivery, Tower Bulletin Spotlight).",
   "help.sec.extras.title": "Rooftop, Hats, Photo Mode & Saves",
   "help.sec.extras.1": "Scroll above your top floor to visit the Living Rooftop Terrace and unlock 4 Crystal props.",
   "help.sec.extras.2": "Dress Neighbors in hats & decorate apartments. Tap the Camera icon for 1-tap Photo Mode.",
@@ -586,6 +586,27 @@ export const en = {
   "dir.filter_dream": "Dream Job",
   "dir.dream_badge": "DREAM",
   "dir.empty": "No matching Neighbors yet.",
+
+  // Step 16 (v2.0): Expanded wardrobe, Apartment Companions & Themed Cabs
+  "hat.frog_hood": "Frog Hood",
+  "hat.flower_crown": "Flower Crown",
+  "hat.round_glasses": "Glasses",
+  "hat.cat_ears": "Cat Ears",
+  "hat.sprout": "Sprout",
+  "hat.ms.happy_2": "Lv.2 Happy",
+  "hat.ms.happy_3": "Lv.3 Happy",
+  "hat.ms.happy_5": "Lv.5 Happy",
+  "hat.ms.album_3": "3 Species",
+  "hat.ms.album_6": "6 Species",
+  "pet.duckling": "Duckling",
+  "pet.tabby_kitten": "Tabby Kitten",
+  "pet.tortoise": "Tortoise",
+  "pet.paper_lantern": "Paper Lantern",
+  "cab.default": "Classic Lift",
+  "cab.glass_scenic": "Glass Scenic",
+  "cab.gold_artdeco": "Gold Art Deco",
+  "cab.wooden_vintage": "Vintage Wood",
+  "res.companion_slot": "Apartment Companion",
 } as const;
 
 export type LocaleKey = keyof typeof en;

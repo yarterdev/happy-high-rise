@@ -132,6 +132,11 @@ export class TowerView {
   private lastBuiltMilestone = 0;
   private lastTutorialStep = -1;
   private tutorialVipSpawned = false;
+  /** Step 16: Per-apartment companion follower state (trails at 0.5x walk speed, hops for Coins/Crystals). */
+  private readonly companionStates = new Map<
+    number,
+    { localX: number; flipX: boolean; animSec: number; pickupTimerSec: number; hopSec: number }
+  >();
 
   // World-space floating ADD LEVEL button sits above the Living Rooftop Terrace (see getAddLevelButtonRect)
 
@@ -1171,6 +1176,57 @@ export class TowerView {
       }
     }
 
+    // Step 16: Update tiny 8x8px Apartment Companions (trail resident at 0.5x walk speed, periodic Coin/Crystal hop!)
+    for (const floor of gm.getState().floors) {
+      if (floor.type !== "residential" || floor.constructionRemainingSec > 0 || !floor.companionId) {
+        this.companionStates.delete(floor.floorIndex);
+        continue;
+      }
+      let cs = this.companionStates.get(floor.floorIndex);
+      if (!cs) {
+        cs = { localX: 88, flipX: false, animSec: 0, pickupTimerSec: 18 + Math.random() * 14, hopSec: 0 };
+        this.companionStates.set(floor.floorIndex, cs);
+      }
+      cs.animSec += dtSec;
+      if (cs.hopSec > 0) cs.hopSec = Math.max(0, cs.hopSec - dtSec);
+
+      // Follow first resident currently on this apartment floor, else gently patrol center
+      let targetX = 90 + Math.sin(cs.animSec * 0.4) * 32;
+      for (const rId of floor.residentIds) {
+        const npc = this.npcEntities.get(rId);
+        if (npc && npc.floorIndex === floor.floorIndex) {
+          targetX = npc.localX + (npc.localX > 90 ? -14 : 14);
+          break;
+        }
+      }
+      const dx = targetX - cs.localX;
+      if (Math.abs(dx) > 2) {
+        const speed = 10; // ~0.5x Neighbor walk speed
+        const step = Math.sign(dx) * Math.min(Math.abs(dx), speed * dtSec);
+        cs.localX += step;
+        cs.flipX = step < 0;
+      }
+
+      cs.pickupTimerSec -= dtSec;
+      if (cs.pickupTimerSec <= 0) {
+        cs.pickupTimerSec = 24 + Math.random() * 18;
+        cs.hopSec = 0.7;
+        const reward = gm.claimCompanionPickup(floor.floorIndex);
+        if (reward) {
+          const topY = Camera.getFloorTopWorldY(floor.floorIndex);
+          this.spawnPopup({
+            kind: "text",
+            x: SHAFT_WIDTH + cs.localX,
+            y: topY + 46,
+            text: reward.crystal > 0 ? "+1" : `+${reward.coins}`,
+            color: reward.crystal > 0 ? "#8cd6ff" : PALETTE.goldHighlight,
+            durationSec: 1.5,
+            worldSpace: true,
+          });
+        }
+      }
+    }
+
     if (!this.camera.isPaused()) {
       this.elevatorSystem.update(dtSec);
     }
@@ -1274,11 +1330,25 @@ export class TowerView {
       }
     }
 
-    // 5. Render pacing animal Neighbors, visitors & ambient shoppers strictly clipped to room interiors
+    // 5. Render pacing animal Neighbors, visitors, ambient shoppers & Step 16 Companions clipped to room interiors
     ctx.save();
     ctx.beginPath();
     ctx.rect(SHAFT_WIDTH, 0, FLOOR_WIDTH, VIEWPORT_H);
     ctx.clip();
+
+    // Render tiny 8x8px two-frame Apartment Companions behind/alongside residents
+    for (const floor of sortedFloors) {
+      if (floor.type !== "residential" || !floor.companionId) continue;
+      const floorSy = builtVisibleFloors.get(floor.floorIndex);
+      if (floorSy === undefined) continue;
+      const cs = this.companionStates.get(floor.floorIndex);
+      if (!cs) continue;
+      const frame = reducedMotion ? 0 : Math.floor(cs.animSec * 3) % 2;
+      const hopY = !reducedMotion && cs.hopSec > 0 ? Math.round(-Math.abs(Math.sin(cs.hopSec * 12)) * 3) : 0;
+      const drawX = SHAFT_WIDTH + cs.localX - 4;
+      const drawY = floorSy + NPC_FOOT_Y - 8 + hopY;
+      this.assets.drawSpriteFrame(ctx, floor.companionId, frame * 8, 0, 8, 8, drawX, drawY, 8, 8, cs.flipX);
+    }
 
     const bountyTarget = gm.getActiveBountyTarget();
     for (const npc of this.npcEntities.values()) {
