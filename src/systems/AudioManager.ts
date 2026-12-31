@@ -1,9 +1,26 @@
+import type { RadioStationId } from "../models/GameTypes";
+
 export type SfxKey = "tap" | "coin" | "ding" | "perfect" | "build" | "error";
+
+export const ALL_RADIO_STATIONS: readonly RadioStationId[] = [
+  "rainy_rhodes",
+  "cafe_bossa",
+  "midnight_jazz",
+  "chiptune_arcade",
+] as const;
+
+const RADIO_TRACK_PATHS: Readonly<Record<RadioStationId, string>> = {
+  rainy_rhodes: "assets/audio/bgm/radio_rainy_rhodes",
+  cafe_bossa: "assets/audio/bgm/radio_cafe_bossa",
+  midnight_jazz: "assets/audio/bgm/radio_midnight_jazz",
+  chiptune_arcade: "assets/audio/bgm/radio_chiptune_arcade",
+};
 
 const SFX_KEYS: readonly SfxKey[] = ["tap", "coin", "ding", "perfect", "build", "error"] as const;
 
 /**
  * Web Audio manager for Happy High-Rise.
+ * - Step 17 Tower Radio: 4 seamless procedural stations with click-free crossfades
  * - Loads audio via `${import.meta.env.BASE_URL}assets/audio/...` (.wav fallback built in)
  * - Resumes AudioContext on EVERY pointerdown and visibilitychange (visible)
  * - Independent BGM/SFX GainNodes + smooth setMenuDuck() ramp
@@ -18,6 +35,9 @@ export class AudioManager {
   private sfxGain: GainNode | null = null;
   private bgmBuffer: AudioBuffer | null = null;
   private bgmSource: AudioBufferSourceNode | null = null;
+  private bgmSourceGain: GainNode | null = null;
+  private readonly radioBuffers = new Map<RadioStationId, AudioBuffer>();
+  private currentStation: RadioStationId = "rainy_rhodes";
   private readonly sfxBuffers = new Map<SfxKey, AudioBuffer>();
 
   private bgmVolume = 0.55;
@@ -33,6 +53,10 @@ export class AudioManager {
       AudioManager.instance = new AudioManager();
     }
     return AudioManager.instance;
+  }
+
+  public getRadioStation(): RadioStationId {
+    return this.currentStation;
   }
 
   public init(): void {
@@ -131,9 +155,22 @@ export class AudioManager {
     }
   }
 
+  private async loadStationBuffer(stationId: RadioStationId): Promise<AudioBuffer | null> {
+    const cached = this.radioBuffers.get(stationId);
+    if (cached) return cached;
+    const buf = await this.fetchAndDecode(RADIO_TRACK_PATHS[stationId]);
+    if (buf) this.radioBuffers.set(stationId, buf);
+    return buf;
+  }
+
   private async preloadAll(): Promise<void> {
-    const bgm = await this.fetchAndDecode("assets/audio/bgm/lofi_85bpm");
-    if (bgm) this.bgmBuffer = bgm;
+    const initial = await this.loadStationBuffer(this.currentStation);
+    if (initial) {
+      this.bgmBuffer = initial;
+    } else {
+      const fallback = await this.fetchAndDecode("assets/audio/bgm/lofi_85bpm");
+      if (fallback) this.bgmBuffer = fallback;
+    }
 
     await Promise.all(
       SFX_KEYS.map(async (key) => {
@@ -148,11 +185,16 @@ export class AudioManager {
     if (this.ctx.state !== "running") return;
 
     const src = this.ctx.createBufferSource();
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(1.0, this.ctx.currentTime + 0.18);
     src.buffer = this.bgmBuffer;
     src.loop = true;
-    src.connect(this.bgmGain);
+    src.connect(g);
+    g.connect(this.bgmGain);
     src.start(0);
     this.bgmSource = src;
+    this.bgmSourceGain = g;
   }
 
   public stopBgm(): void {
@@ -163,7 +205,68 @@ export class AudioManager {
       // Ignore if already stopped
     }
     this.bgmSource.disconnect();
+    this.bgmSourceGain?.disconnect();
     this.bgmSource = null;
+    this.bgmSourceGain = null;
+  }
+
+  /**
+   * Smoothly crossfades to the requested Tower Radio station with zero audio clicks.
+   */
+  public async setRadioStation(stationId: RadioStationId): Promise<void> {
+    if (!ALL_RADIO_STATIONS.includes(stationId)) return;
+    const changed = stationId !== this.currentStation;
+    this.currentStation = stationId;
+
+    const ctx = this.ctx;
+    if (!ctx || !this.bgmGain) return;
+    const nextBuf = await this.loadStationBuffer(stationId);
+    if (!nextBuf || this.currentStation !== stationId) return;
+    this.bgmBuffer = nextBuf;
+
+    if (ctx.state !== "running") return;
+    if (!changed && this.bgmSource) return;
+
+    const now = ctx.currentTime;
+    const oldSrc = this.bgmSource;
+    const oldGain = this.bgmSourceGain;
+    if (oldSrc && oldGain) {
+      try {
+        oldGain.gain.cancelScheduledValues(now);
+        oldGain.gain.setValueAtTime(Math.max(0.0001, oldGain.gain.value), now);
+        oldGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+        oldSrc.stop(now + 0.16);
+      } catch {
+        // Ignore already stopped
+      }
+      window.setTimeout(() => {
+        try {
+          oldSrc.disconnect();
+          oldGain.disconnect();
+        } catch {
+          // Ignore
+        }
+      }, 220);
+    }
+
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(1.0, now + 0.18);
+    src.buffer = nextBuf;
+    src.loop = true;
+    src.connect(g);
+    g.connect(this.bgmGain);
+    src.start(now);
+    this.bgmSource = src;
+    this.bgmSourceGain = g;
+  }
+
+  public cycleRadioStation(): RadioStationId {
+    const idx = ALL_RADIO_STATIONS.indexOf(this.currentStation);
+    const next = ALL_RADIO_STATIONS[(idx + 1) % ALL_RADIO_STATIONS.length];
+    void this.setRadioStation(next);
+    return next;
   }
 
   public setBgmVolume(volume: number): void {

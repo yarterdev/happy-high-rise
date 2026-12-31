@@ -1,4 +1,5 @@
 import { NPC_FOOT_Y, PALETTE, SHAFT_WIDTH } from "../config/ThemeConstants";
+import { getAccessoryOffsetY, getSpeciesVisualSpec } from "../data/visualCatalog";
 import type { AssetLoader } from "../engine/AssetLoader";
 import type { HatId, PocketItemId, SpeciesId, VipType } from "../models/GameTypes";
 import { ProceduralBounce } from "./ProceduralBounce";
@@ -38,19 +39,8 @@ const RAINBOW_BANDS = [
   "#9ed4ff",
 ] as const;
 
-/** Alpha-bbox top padding (in sprite px) per character so hats sit snugly on every head. */
-const HEAD_TOP_OFFSET: Partial<Record<SpriteCharacterKey, number>> = {
-  axolotl_pink: 6,
-  fox_red: 3,
-  red_panda: 3,
-  cat_orange: 2,
-  otter: 2,
-  bear_brown: 1,
-  vip_celebrity: 1,
-};
-
 export function getHeadTopOffset(speciesKey: SpriteCharacterKey): number {
-  return HEAD_TOP_OFFSET[speciesKey] ?? 0;
+  return getSpeciesVisualSpec(speciesKey).hatOffsetY;
 }
 
 /**
@@ -392,15 +382,13 @@ export class NPCEntity {
     const flipX = !this.facingLeft;
     assets.drawSprite(ctx, this.speciesKey, drawX, drawY, drawW, drawH, { flipX });
 
-    // Equipped cosmetic hat sits crisply atop the head, tracking squash/hop and head height
+    // Equipped cosmetic hat or eye accessory anchored via shared SPECIES_CATALOG offsets
     if (this.hatId && this.hatId !== "none") {
       const hatW = Math.max(1, Math.round(HAT_W * scaleX));
       const hatH = Math.max(1, Math.round(HAT_H * scaleY));
       const hatX = Math.round(centerX - hatW / 2);
-      const headOffset = Math.round(getHeadTopOffset(this.speciesKey) * scaleY);
-      const headTopY = drawY + headOffset;
-      // Tuck bottom brim slightly onto crown of head so seam looks natural
-      const hatY = Math.round(headTopY - hatH + 4);
+      const accTopOffset = Math.round(getAccessoryOffsetY(this.speciesKey, this.hatId) * scaleY);
+      const hatY = Math.round(drawY + accTopOffset);
       assets.drawSprite(ctx, this.hatId, hatX, hatY, hatW, hatH, { flipX });
     }
 

@@ -1,3 +1,4 @@
+import { getAccessoryOffsetY } from "../data/visualCatalog";
 import { AssetLoader } from "../engine/AssetLoader";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
@@ -96,11 +97,24 @@ export function openNeighborDirectoryModal(options: OpenNeighborDirectoryOptions
 
         const av = document.createElement("div");
         av.className = "hhr-dir-thumb";
+        const spriteBox = document.createElement("div");
+        spriteBox.className = "hhr-avatar-sprite-box";
         const sp = document.createElement("img");
+        sp.className = "hhr-avatar-body";
         sp.src = AssetLoader.resolveAssetUrl(`assets/sprites/animals/${n.species}.png`);
         sp.alt = n.name;
         sp.draggable = false;
-        av.appendChild(sp);
+        spriteBox.appendChild(sp);
+        if (n.hatId && n.hatId !== "none") {
+          const hat = document.createElement("img");
+          hat.src = AssetLoader.resolveAssetUrl(`assets/sprites/hats/${n.hatId}.png`);
+          hat.alt = "";
+          hat.className = "hhr-avatar-acc";
+          hat.style.top = `${(getAccessoryOffsetY(n.species, n.hatId) / 22) * 100}%`;
+          hat.draggable = false;
+          spriteBox.appendChild(hat);
+        }
+        av.appendChild(spriteBox);
 
         const copy = document.createElement("div");
         copy.className = "hhr-dir-copy";

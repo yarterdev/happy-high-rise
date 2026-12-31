@@ -8,6 +8,7 @@ import {
   VIEWPORT_H,
   VIEWPORT_W,
 } from "../config/ThemeConstants";
+import { DECOR_ANCHORS } from "../config/CosmeticCatalog";
 import type { AssetLoader } from "../engine/AssetLoader";
 import { Camera } from "../engine/Camera";
 import type { LogicalPoint } from "../engine/CanvasStage";
@@ -352,6 +353,8 @@ export class TowerView {
       onToast: (msg) => this.showToast(msg),
     });
     this.tutorial = new TutorialOverlay(assets);
+    // Step 17: Seed the current local-clock seasonal festival post on the Tower Bulletin
+    GameManager.getInstance().ensureSeasonalBulletinPost(SkyWeatherSystem.getInstance().getSeason());
 
     // Protect fixed HUD bars (including bottom-right MENU) from canvas drag/elevator hijacking
     this.input.setHudRectChecker(
@@ -633,6 +636,32 @@ export class TowerView {
                 onOpenApartment: (fi) => this.openResidentialModal(fi),
                 onOpenWorkplace: (fi) => this.openCommercialModal(fi),
               });
+              return true;
+            }
+          }
+
+          // Step 17: Tapping any equipped record_player prop cycles Tower Radio station!
+          if (floor.type === "residential" && floor.decor.accent === "record_player") {
+            const floorSy = this.camera.worldToScreenY(Camera.getFloorTopWorldY(floor.floorIndex));
+            const roomY = floorSy + 14;
+            const rpX = SHAFT_WIDTH + DECOR_ANCHORS.accent.x;
+            const rpBottomY = roomY + DECOR_ANCHORS.accent.y;
+            if (Math.abs(pt.x - rpX) <= 13 && pt.y >= rpBottomY - 30 && pt.y <= rpBottomY + 4) {
+              const nextStation = AudioManager.getInstance().cycleRadioStation();
+              gm.updateSettings({ radioStation: nextStation });
+              AudioManager.getInstance().playDing();
+              AudioManager.getInstance().haptic(10);
+              const stationLabel = t(`radio.${nextStation}`);
+              this.spawnPopup({
+                kind: "text",
+                x: rpX,
+                y: Camera.getFloorTopWorldY(floor.floorIndex) + 14 + DECOR_ANCHORS.accent.y - 24,
+                text: "♪",
+                color: PALETTE.goldHighlight,
+                durationSec: 1.5,
+                worldSpace: true,
+              });
+              this.showToast(t("radio.now_playing", { station: stationLabel }));
               return true;
             }
           }

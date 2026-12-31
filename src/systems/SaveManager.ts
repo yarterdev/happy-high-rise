@@ -36,6 +36,16 @@ function sanitizeSettings(raw: unknown): UserSettings {
   const lang = obj.language === "es" || obj.language === "fr" || obj.language === "en"
     ? obj.language
     : detectBrowserLanguage();
+  const validStations = ["rainy_rhodes", "cafe_bossa", "midnight_jazz", "chiptune_arcade"] as const;
+  const radioStation =
+    typeof obj.radioStation === "string" && (validStations as readonly string[]).includes(obj.radioStation)
+      ? (obj.radioStation as UserSettings["radioStation"])
+      : "rainy_rhodes";
+  const validSeasons = ["spring", "summer", "autumn", "winter"] as const;
+  const seasonPreview =
+    typeof obj.seasonPreview === "string" && (validSeasons as readonly string[]).includes(obj.seasonPreview)
+      ? (obj.seasonPreview as UserSettings["seasonPreview"])
+      : null;
   return {
     bgmVolume: clamp01(obj.bgmVolume, 0.55),
     sfxVolume: clamp01(obj.sfxVolume, 0.7),
@@ -45,6 +55,8 @@ function sanitizeSettings(raw: unknown): UserSettings {
     batterySaver30Fps: typeof obj.batterySaver30Fps === "boolean" ? obj.batterySaver30Fps : false,
     largeModalText: typeof obj.largeModalText === "boolean" ? obj.largeModalText : false,
     newsFlashEnabled: typeof obj.newsFlashEnabled === "boolean" ? obj.newsFlashEnabled : true,
+    radioStation,
+    seasonPreview,
   };
 }
 

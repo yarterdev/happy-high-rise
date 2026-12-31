@@ -1,4 +1,5 @@
 import { HAT_CATALOG } from "../config/CosmeticCatalog";
+import { getAccessoryOffsetY } from "../data/visualCatalog";
 import { AssetLoader } from "../engine/AssetLoader";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
@@ -59,19 +60,24 @@ export function openNeighborProfileModal(options: OpenNeighborProfileOptions): v
 
     const thumbWrap = document.createElement("div");
     thumbWrap.className = "hhr-profile-avatar";
+    const spriteBox = document.createElement("div");
+    spriteBox.className = "hhr-avatar-sprite-box";
     const bodyImg = document.createElement("img");
+    bodyImg.className = "hhr-avatar-body";
     bodyImg.src = AssetLoader.resolveAssetUrl(`assets/sprites/animals/${n.species}.png`);
     bodyImg.alt = n.name;
     bodyImg.draggable = false;
-    thumbWrap.appendChild(bodyImg);
+    spriteBox.appendChild(bodyImg);
     if (n.hatId && n.hatId !== "none") {
       const hatImg = document.createElement("img");
       hatImg.src = AssetLoader.resolveAssetUrl(`assets/sprites/hats/${n.hatId}.png`);
       hatImg.alt = "";
-      hatImg.className = "hhr-profile-hat";
+      hatImg.className = "hhr-avatar-acc";
+      hatImg.style.top = `${(getAccessoryOffsetY(n.species, n.hatId) / 22) * 100}%`;
       hatImg.draggable = false;
-      thumbWrap.appendChild(hatImg);
+      spriteBox.appendChild(hatImg);
     }
+    thumbWrap.appendChild(spriteBox);
 
     const meta = document.createElement("div");
     meta.className = "hhr-profile-meta";

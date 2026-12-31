@@ -313,6 +313,120 @@ def maybe_compress_mp3(wav_path: Path, ffmpeg_bin: str | None) -> None:
     print(f"[MP3] {mp3_path.relative_to(REPO_ROOT)} ({mp3_path.stat().st_size/1024:.1f} KB)")
 
 
+def soft_pulse_tone(freq: float, dur_sec: float, duty: float = 0.25, velocity: float = 0.14) -> np.ndarray:
+    n = int(round(dur_sec * SR))
+    t = np.arange(n, dtype=np.float64) / SR
+    phase = (freq * t) % 1.0
+    raw = np.where(phase < duty, 1.0, -1.0)
+    soft = one_pole_lowpass(raw, min(3200.0, freq * 4.5))
+    env = (1.0 - np.exp(-t * 120.0)) * np.exp(-t * 4.5)
+    return soft * env * velocity
+
+
+def synth_radio_rainy_rhodes() -> np.ndarray:
+    """Station 1: Rainy Rhodes (85 BPM) — warm Rhodes loop + ultra-gentle rain hush."""
+    base = synthesize_bgm()
+    rng = np.random.default_rng(101)
+    rain = one_pole_lowpass(rng.uniform(-1.0, 1.0, len(base)), 950.0) * 0.032
+    return base + rain
+
+
+def synth_radio_cafe_bossa() -> np.ndarray:
+    """Station 2: Sunny Cafe Bossa (108 BPM, 8-bar seamless loop)."""
+    bpm = 108.0
+    beat = 60.0 / bpm
+    bar = beat * 4.0
+    n_samples = int(round(bar * 8 * SR))
+    buf = np.zeros(n_samples, dtype=np.float64)
+    rng = np.random.default_rng(202)
+    chords = [
+        (48, [60, 64, 67, 71]),  # Cmaj7
+        (45, [57, 60, 64, 67]),  # Am7
+        (41, [53, 57, 60, 64]),  # Fmaj7
+        (43, [55, 59, 62, 65]),  # G7
+    ]
+    # Classic bossa comping pattern in beats
+    comp = [0.0, 1.5, 3.0, 3.75]
+    for bi in range(8):
+        root, voicing = chords[bi % 4]
+        start = bi * bar
+        for c_beat in comp:
+            for ci, note in enumerate(voicing):
+                t_on = start + c_beat * beat + ci * 0.012
+                add_wrapped(buf, int(round(t_on * SR)), rhodes_tone(midi_to_hz(note), beat * 0.85, 0.115))
+        # Bossa bass (1 and 2.5 and 3)
+        add_wrapped(buf, int(round(start * SR)), upright_bass(midi_to_hz(root), beat * 1.4, 0.28))
+        add_wrapped(buf, int(round((start + 2.5 * beat) * SR)), upright_bass(midi_to_hz(root + 7), beat * 1.1, 0.23))
+        # Gentle shaker 8ths
+        for s in range(8):
+            acc = 0.7 if s % 2 == 0 else 0.45
+            add_wrapped(buf, int(round((start + s * 0.5 * beat) * SR)), lofi_hat(rng, acc))
+        # Soft rim/kick
+        add_wrapped(buf, int(round(start * SR)), lofi_kick() * 0.55)
+        add_wrapped(buf, int(round((start + 2.0 * beat) * SR)), lofi_kick() * 0.42)
+    return one_pole_lowpass(buf, 3400.0)
+
+
+def synth_radio_midnight_jazz() -> np.ndarray:
+    """Station 3: Midnight Jazz Cellar (76 BPM, warm walking bass & minor-9th Rhodes)."""
+    bpm = 76.0
+    beat = 60.0 / bpm
+    bar = beat * 4.0
+    n_samples = int(round(bar * 8 * SR))
+    buf = np.zeros(n_samples, dtype=np.float64)
+    rng = np.random.default_rng(303)
+    prog = [
+        (38, [53, 57, 60, 64]),  # Dm9
+        (43, [55, 59, 62, 65]),  # G13 feel
+        (36, [52, 55, 59, 62]),  # Cmaj9
+        (33, [52, 55, 58, 61]),  # A7alt-lite
+    ]
+    walk_offsets = [0, 3, 5, 7]
+    for bi in range(8):
+        root, voicing = prog[bi % 4]
+        start = bi * bar
+        for ci, note in enumerate(voicing):
+            add_wrapped(buf, int(round((start + ci * 0.03) * SR)), rhodes_tone(midi_to_hz(note), bar * 0.96, 0.13))
+        for q in range(4):
+            add_wrapped(buf, int(round((start + q * beat) * SR)), upright_bass(midi_to_hz(root + walk_offsets[q]), beat * 0.95, 0.30))
+            add_wrapped(buf, int(round((start + q * beat) * SR)), lofi_hat(rng, 0.55))
+            if q % 2 == 1:
+                add_wrapped(buf, int(round((start + (q + 0.66) * beat) * SR)), lofi_hat(rng, 0.38))
+        add_wrapped(buf, int(round((start + 2.0 * beat) * SR)), lofi_snare(rng) * 0.38)
+    return one_pole_lowpass(buf, 2700.0)
+
+
+def synth_radio_chiptune_arcade() -> np.ndarray:
+    """Station 4: Chiptune Arcade (128 BPM, cozy retro bleeps & bouncy triangle bass)."""
+    bpm = 128.0
+    beat = 60.0 / bpm
+    bar = beat * 4.0
+    n_samples = int(round(bar * 8 * SR))
+    buf = np.zeros(n_samples, dtype=np.float64)
+    rng = np.random.default_rng(404)
+    arps = [
+        (48, [60, 64, 67, 72]),
+        (45, [57, 60, 64, 69]),
+        (41, [53, 57, 60, 65]),
+        (43, [55, 59, 62, 67]),
+    ]
+    for bi in range(8):
+        root, notes = arps[bi % 4]
+        start = bi * bar
+        for step in range(8):
+            note = notes[step % 4] + (12 if step == 7 else 0)
+            t_on = start + step * 0.5 * beat
+            add_wrapped(buf, int(round(t_on * SR)), soft_pulse_tone(midi_to_hz(note), 0.42 * beat, 0.25, 0.14))
+        for q in range(4):
+            bass_note = root + (7 if q % 2 == 1 else 0)
+            add_wrapped(buf, int(round((start + q * beat) * SR)), upright_bass(midi_to_hz(bass_note), 0.45 * beat, 0.26))
+        add_wrapped(buf, int(round(start * SR)), lofi_kick() * 0.6)
+        add_wrapped(buf, int(round((start + 2.0 * beat) * SR)), lofi_kick() * 0.6)
+        add_wrapped(buf, int(round((start + 1.0 * beat) * SR)), lofi_snare(rng) * 0.55)
+        add_wrapped(buf, int(round((start + 3.0 * beat) * SR)), lofi_snare(rng) * 0.55)
+    return one_pole_lowpass(buf, 4200.0)
+
+
 def main() -> None:
     ffmpeg_bin = shutil.which("ffmpeg")
     print(f"Synthesizing cozy lo-fi audio (SR={SR}Hz, ffmpeg={'found' if ffmpeg_bin else 'not installed'})...")
@@ -320,6 +434,26 @@ def main() -> None:
     bgm_path = BGM_DIR / "lofi_85bpm.wav"
     save_wav(bgm_path, synthesize_bgm())
     maybe_compress_mp3(bgm_path, ffmpeg_bin)
+
+    # Step 17: 4 seamless Tower Radio stations (12ms zero-crossing cosine edge taper guarantees click-free looping)
+    fade_n = int(round(0.012 * SR))
+    fade_in = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, fade_n)))
+    fade_out = fade_in[::-1]
+    stations = {
+        "radio_rainy_rhodes": synth_radio_rainy_rhodes,
+        "radio_cafe_bossa": synth_radio_cafe_bossa,
+        "radio_midnight_jazz": synth_radio_midnight_jazz,
+        "radio_chiptune_arcade": synth_radio_chiptune_arcade,
+    }
+    for name, fn in stations.items():
+        sig = fn().copy()
+        sig[:fade_n] *= fade_in
+        sig[-fade_n:] *= fade_out
+        sig[0] = 0.0
+        sig[-1] = 0.0
+        p = BGM_DIR / f"{name}.wav"
+        save_wav(p, sig)
+        maybe_compress_mp3(p, ffmpeg_bin)
 
     sfx_map = {
         "tap": synth_sfx_tap(),
@@ -334,7 +468,7 @@ def main() -> None:
         save_wav(p, sig)
         maybe_compress_mp3(p, ffmpeg_bin)
 
-    print("[DONE] All BGM + 6 SFX audio files generated!")
+    print("[DONE] All 5 BGM/Radio loops + 6 SFX audio files generated!")
 
 
 if __name__ == "__main__":

@@ -607,6 +607,32 @@ export const en = {
   "cab.gold_artdeco": "Gold Art Deco",
   "cab.wooden_vintage": "Vintage Wood",
   "res.companion_slot": "Apartment Companion",
+
+  // Step 17 (v2.0): Tower Radio & Automated Seasonal Festivals
+  "decor.sakura_bonsai": "Sakura Bonsai",
+  "decor.petal_garland": "Petal Garland",
+  "decor.paper_lantern_string": "Lantern String",
+  "decor.shaved_ice_stand": "Shaved Ice Cart",
+  "decor.pumpkin_stack": "Pumpkin Stack",
+  "decor.harvest_wreath": "Harvest Wreath",
+  "decor.mini_pine_tree": "Mini Pine Tree",
+  "decor.cocoa_mug_display": "Cocoa Mug Tray",
+  "settings.radio_label": "Tower Radio",
+  "radio.rainy_rhodes": "Rainy Rhodes",
+  "radio.cafe_bossa": "Café Bossa",
+  "radio.midnight_jazz": "Midnight Jazz",
+  "radio.chiptune_arcade": "Chiptune Arcade",
+  "radio.now_playing": "♪ {station}",
+  "settings.season_label": "Season Preview (QA)",
+  "season.auto": "Auto",
+  "season.spring": "Spring",
+  "season.summer": "Summer",
+  "season.autumn": "Autumn",
+  "season.winter": "Winter",
+  "bulletin.season.spring": "Spring Blossoms Festival! Cherry petals are drifting past the tower—check out Sakura Bonsai & Petal Garland decor!",
+  "bulletin.season.summer": "Summer Night Market! Pixel fireworks light up the night sky—grab a Lantern String & Shaved Ice Cart!",
+  "bulletin.season.autumn": "Autumn Harvest Festival! Amber leaves are falling across the terrace—try the Pumpkin Stack & Harvest Wreath!",
+  "bulletin.season.winter": "Winter Cocoa Gala! Gentle snow blankets the rooftop—warm up with a Mini Pine Tree & Cocoa Mug Tray!",
 } as const;
 
 export type LocaleKey = keyof typeof en;

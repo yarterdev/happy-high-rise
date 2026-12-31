@@ -53,7 +53,23 @@ export type DecorId =
   | "woven_rug"
   | "floor_lamp"
   | "monstera_plant"
-  | "record_player";
+  | "record_player"
+  | "sakura_bonsai"
+  | "petal_garland"
+  | "paper_lantern_string"
+  | "shaved_ice_stand"
+  | "pumpkin_stack"
+  | "harvest_wreath"
+  | "mini_pine_tree"
+  | "cocoa_mug_display";
+
+export type RadioStationId =
+  | "rainy_rhodes"
+  | "cafe_bossa"
+  | "midnight_jazz"
+  | "chiptune_arcade";
+
+export type SeasonId = "spring" | "summer" | "autumn" | "winter";
 
 export type CommercialCategory =
   | "food"
@@ -179,6 +195,10 @@ export interface UserSettings {
   batterySaver30Fps: boolean;
   largeModalText: boolean;
   newsFlashEnabled: boolean;
+  /** Step 17 Tower Radio station (defaults to rainy_rhodes). */
+  radioStation?: RadioStationId;
+  /** Step 17 QA preview override for Seasonal Festivals (null = auto local clock). */
+  seasonPreview?: SeasonId | null;
 }
 
 export type MissionTargetType =
@@ -404,6 +424,15 @@ export const ALL_DECOR: readonly DecorId[] = [
   "floor_lamp",
   "monstera_plant",
   "record_player",
+  // Step 17: Seasonal Festival decor
+  "sakura_bonsai",
+  "petal_garland",
+  "paper_lantern_string",
+  "shaved_ice_stand",
+  "pumpkin_stack",
+  "harvest_wreath",
+  "mini_pine_tree",
+  "cocoa_mug_display",
 ] as const;
 
 export function createStarterAchievements(): AchievementData[] {

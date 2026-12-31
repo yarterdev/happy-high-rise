@@ -3874,6 +3874,7 @@ body.large-text #modal-root {
   font-family: inherit;
   text-align: left;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .hhr-dir-row:active {
@@ -4026,3 +4027,107 @@ body.large-text #modal-root {
   color: var(--walnut-wood);
 }
 
+/* Shared pixel-exact avatar wrapper with top headroom so hats never clip or cover eyes */
+.hhr-profile-avatar,
+.hhr-dir-thumb {
+  overflow: visible;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.hhr-profile-avatar {
+  height: calc(56px * var(--ui-scale));
+  padding-top: calc(12px * var(--ui-scale));
+  padding-bottom: calc(3px * var(--ui-scale));
+}
+
+.hhr-dir-thumb {
+  width: calc(32px * var(--ui-scale));
+  height: calc(42px * var(--ui-scale));
+  padding-top: calc(12px * var(--ui-scale));
+  padding-bottom: calc(2px * var(--ui-scale));
+  box-sizing: border-box;
+}
+
+.hhr-avatar-sprite-box {
+  position: relative;
+  width: calc(29px * var(--ui-scale));
+  height: calc(40px * var(--ui-scale));
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.hhr-dir-thumb .hhr-avatar-sprite-box {
+  width: calc(19px * var(--ui-scale));
+  height: calc(26px * var(--ui-scale));
+}
+
+.hhr-avatar-sprite-box .hhr-avatar-body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hhr-avatar-sprite-box .hhr-avatar-acc {
+  position: absolute;
+  left: 6.25%; /* (16 - 14) / 2 / 16 = 6.25% exact horizontal center */
+  width: 87.5%; /* 14 / 16 */
+  height: 45.45%; /* 10 / 22 */
+  object-fit: fill;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+}
+
+/* Step 17: Tower Radio & Seasonal Festival QA picker rows inside Settings */
+.hhr-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+  padding: calc(5px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-wood);
+  border-radius: calc(4px * var(--ui-scale));
+}
+
+.hhr-settings-group-label {
+  font-size: calc(6.5px * var(--ui-scale));
+  font-weight: 700;
+  color: var(--walnut-wood);
+  letter-spacing: 0.02em;
+}
+
+.hhr-radio-row,
+.hhr-season-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(3px * var(--ui-scale));
+}
+
+.hhr-radio-row .hhr-tab-btn,
+.hhr-season-row .hhr-tab-btn {
+  flex: 1 1 46%;
+  min-width: 0;
+  font-size: calc(5.8px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(4px * var(--ui-scale));
+  text-align: center;
+  line-height: 1.25;
+}
+
+.hhr-season-row .hhr-tab-btn {
+  flex: 1 1 18%;
+  font-size: calc(4.9px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(2px * var(--ui-scale));
+}
+
+.hhr-radio-row .hhr-tab-btn.is-active,
+.hhr-season-row .hhr-tab-btn.is-active {
+  background: linear-gradient(180deg, var(--honey-hi) 0%, var(--honey-gold) 70%, #cf8f25 100%);
+  border-color: var(--walnut-wood);
+  color: var(--espresso-ink);
+  box-shadow: inset 0 1px 0 #fff9df, 0 1px 0 rgba(74, 46, 27, 0.25);
+}

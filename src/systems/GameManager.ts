@@ -24,6 +24,7 @@ import {
   type ProblemBubbleData,
   type RooftopPropId,
   type SaveState,
+  type SeasonId,
   type SeekEventTheme,
   type SnackId,
   type SpeciesId,
@@ -249,6 +250,11 @@ export class GameManager {
     audio.setBgmVolume(this.state.settings.bgmVolume);
     audio.setSfxVolume(this.state.settings.sfxVolume);
     audio.setHapticsEnabled(this.state.settings.hapticsEnabled);
+    if (this.state.settings.radioStation) {
+      void audio.setRadioStation(this.state.settings.radioStation);
+    }
+    const sky = SkyWeatherSystem.getInstance();
+    sky.setSeasonOverride(this.state.settings.seasonPreview ?? null);
     if (typeof document !== "undefined") {
       document.body.classList.toggle("large-text", this.state.settings.largeModalText);
     }
@@ -2963,6 +2969,24 @@ export class GameManager {
       this.saveManager.saveNow();
     }
     return newlyUnlocked;
+  }
+
+  /**
+   * Step 17: Ensures a themed seasonal festival announcement exists on the Tower Bulletin.
+   * Deduped by season textKey (unless `force` is true during QA preview switching if it's not the latest post).
+   */
+  public ensureSeasonalBulletinPost(season: SeasonId): void {
+    const textKey = `bulletin.season.${season}`;
+    if (this.state.towerTalk.some((p) => p.textKey === textKey)) return;
+    this.addTowerTalkPost({
+      id: `post_season_${season}_${Date.now()}`,
+      authorName: "Mayor Cat",
+      authorSpecies: "mayor_cat",
+      textKey,
+      timestampMs: Date.now(),
+      read: false,
+    });
+    this.saveManager.saveNow();
   }
 }
 

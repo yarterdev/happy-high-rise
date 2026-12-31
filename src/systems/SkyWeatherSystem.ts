@@ -1,7 +1,10 @@
 import { VIEWPORT_H, VIEWPORT_W } from "../config/ThemeConstants";
+import type { SeasonId } from "../models/GameTypes";
 
 export type SkyPhase = "sunrise" | "day" | "golden" | "night";
 export type WeatherType = "clear" | "rain" | "snow";
+
+export const ALL_SEASONS: readonly SeasonId[] = ["spring", "summer", "autumn", "winter"] as const;
 
 interface SkyPalette {
   bands: readonly [string, string, string, string];
@@ -81,20 +84,31 @@ const FIXED_STARS: readonly StarPoint[] = [
   { x: 198, y: 252, phase: 5.5, size: 1 },
 ];
 
+const SUMMER_FIREWORKS = [
+  { x: 46, y: 74, period: 3.4, phase: 0.0, color: "#ffd870" },
+  { x: 184, y: 78, period: 3.8, phase: 1.1, color: "#f5a4c2" },
+  { x: 114, y: 84, period: 4.2, phase: 2.1, color: "#7ed1c8" },
+  { x: 78, y: 68, period: 4.6, phase: 3.0, color: "#ffb86c" },
+] as const;
+
 /**
- * Step 11 real-time local-clock pixel skybox & weather cycle:
+ * Step 11 & Step 17 real-time local-clock pixel skybox, weather & Seasonal Festivals:
  * - Sky phases: Sunrise (5-8), Day (8-17), Golden Hour (17-20), Night (20-5)
  * - Weather cycle (10-15 min): Clear 65%, Cozy Rain 25%, Light Snow 10%
- * - Cozy Rain grants +20% COZY RUSH sales boost on Food floors
+ * - Seasonal Festivals (zero server calls, browser `new Date().getMonth()`):
+ *   Spring (Mar–May): cherry petals | Summer (Jun–Aug): night fireworks
+ *   Autumn (Sep–Nov): amber/crimson leaves | Winter (Dec–Feb): gentle falling snow
  */
 export class SkyWeatherSystem {
   private static instance: SkyWeatherSystem | null = null;
 
   private overrideSky: SkyPhase | null = null;
+  private overrideSeason: SeasonId | null = null;
   private weather: WeatherType = "clear";
   private weatherTimerSec = 0;
   private timeSec = 0;
   private readonly particles: WeatherParticle[] = [];
+  private readonly seasonParticles: WeatherParticle[] = [];
 
   private constructor() {
     this.rollNextWeatherDuration();
@@ -107,6 +121,15 @@ export class SkyWeatherSystem {
         len: 4 + Math.floor(Math.random() * 4),
       });
     }
+    for (let i = 0; i < 20; i++) {
+      this.seasonParticles.push({
+        x: Math.random() * VIEWPORT_W,
+        y: Math.random() * VIEWPORT_H,
+        speed: 14 + Math.random() * 14,
+        drift: -10 + Math.random() * 20,
+        len: i,
+      });
+    }
   }
 
   public static getInstance(): SkyWeatherSystem {
@@ -117,7 +140,6 @@ export class SkyWeatherSystem {
   }
 
   private rollNextWeatherDuration(): void {
-    // 10-15 minutes between automatic weather rolls
     this.weatherTimerSec = (10 + Math.random() * 5) * 60;
   }
 
@@ -126,6 +148,23 @@ export class SkyWeatherSystem {
     if (r < 0.65) return "clear";
     if (r < 0.9) return "rain";
     return "snow";
+  }
+
+  public getSeason(date = new Date()): SeasonId {
+    if (this.overrideSeason) return this.overrideSeason;
+    const m = date.getMonth(); // 0=Jan .. 11=Dec
+    if (m >= 2 && m <= 4) return "spring";
+    if (m >= 5 && m <= 7) return "summer";
+    if (m >= 8 && m <= 10) return "autumn";
+    return "winter";
+  }
+
+  public getSeasonOverride(): SeasonId | null {
+    return this.overrideSeason;
+  }
+
+  public setSeasonOverride(season: SeasonId | null): void {
+    this.overrideSeason = season;
   }
 
   public getSkyPhase(date = new Date()): SkyPhase {
@@ -184,6 +223,18 @@ export class SkyWeatherSystem {
       this.rollNextWeatherDuration();
     }
 
+    // Update gentle seasonal drifting particles (petals / leaves / winter snow)
+    for (const p of this.seasonParticles) {
+      p.x += (p.drift + Math.sin(this.timeSec * 1.3 + p.len) * 8) * dt;
+      p.y += p.speed * dt;
+      if (p.y > VIEWPORT_H + 8) {
+        p.y = -6;
+        p.x = Math.random() * VIEWPORT_W;
+      }
+      if (p.x < -8) p.x = VIEWPORT_W + 4;
+      if (p.x > VIEWPORT_W + 8) p.x = -4;
+    }
+
     if (this.weather === "clear") return;
 
     const isRain = this.weather === "rain";
@@ -193,7 +244,7 @@ export class SkyWeatherSystem {
         p.y += p.speed * dt;
       } else {
         p.x += Math.sin(this.timeSec * 1.4 + p.len) * 8 * dt;
-        p.y += (p.speed * 0.22) * dt;
+        p.y += p.speed * 0.22 * dt;
       }
       if (p.y > VIEWPORT_H + 8) {
         p.y = -8;
@@ -215,16 +266,15 @@ export class SkyWeatherSystem {
     reducedMotion: boolean,
   ): void {
     const sky = this.getSkyPhase();
+    const season = this.getSeason();
     const pal = SKY_PALETTES[sky];
 
-    // Fill 4 crisp pixel horizontal bands covering the entire viewport height
     const bandH = Math.ceil(VIEWPORT_H / 4);
     for (let i = 0; i < 4; i++) {
       ctx.fillStyle = pal.bands[i];
       ctx.fillRect(0, i * bandH, VIEWPORT_W, bandH + 1);
     }
 
-    // Subtle rain cloud overcast wash
     if (this.weather === "rain") {
       ctx.fillStyle = "rgba(32, 42, 66, 0.28)";
       ctx.fillRect(0, 0, VIEWPORT_W, VIEWPORT_H);
@@ -233,7 +283,6 @@ export class SkyWeatherSystem {
       ctx.fillRect(0, 0, VIEWPORT_W, VIEWPORT_H);
     }
 
-    // Twinkling pixel stars (both in open sky AND visible behind apartment windows!)
     if (pal.showStars) {
       for (const s of FIXED_STARS) {
         const twinkle = reducedMotion ? 1 : 0.45 + 0.55 * Math.sin(this.timeSec * 2.8 + s.phase);
@@ -244,7 +293,36 @@ export class SkyWeatherSystem {
       }
     }
 
-    // Sun / moon & cozy drifting pixel clouds in roof sky region
+    // Step 17 Summer Night Market: pixel fireworks bursts in the night sky!
+    if (season === "summer" && sky === "night") {
+      for (const fw of SUMMER_FIREWORKS) {
+        const progress = ((this.timeSec + fw.phase) % fw.period) / 1.9;
+        if (progress > 1) continue;
+        const radius = reducedMotion ? 9 : Math.round(3 + progress * 16);
+        const alpha = Math.max(0, 1 - progress * 0.9);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = fw.color;
+        for (let a = 0; a < 8; a++) {
+          const ang = (a / 8) * Math.PI * 2;
+          const fx = Math.round(fw.x + Math.cos(ang) * radius);
+          const fy = Math.round(fw.y + Math.sin(ang) * radius);
+          ctx.fillRect(fx, fy, 2, 2);
+          if (radius >= 7) {
+            ctx.fillRect(
+              Math.round(fw.x + Math.cos(ang) * (radius - 4)),
+              Math.round(fw.y + Math.sin(ang) * (radius - 4)),
+              1,
+              1,
+            );
+          }
+        }
+        ctx.fillStyle = "#fff6e5";
+        ctx.fillRect(fw.x, fw.y, 2, 2);
+        ctx.restore();
+      }
+    }
+
     const cloudY = Math.round(Math.max(24, Math.min(groundScreenY - 120, roofScreenY - 42)));
     if (roofScreenY > 20) {
       ctx.fillStyle = pal.orbColor;
@@ -252,7 +330,6 @@ export class SkyWeatherSystem {
       const orbY = Math.max(26, cloudY - 4);
       ctx.fillRect(orbX, orbY, 10, 10);
       if (sky === "night") {
-        // Cozy crescent bite matching top sky band
         ctx.fillStyle = pal.bands[0];
         ctx.fillRect(orbX + 4, orbY, 6, 7);
       }
@@ -266,25 +343,47 @@ export class SkyWeatherSystem {
     }
   }
 
-  /** Draws rain streaks or gentle light snowflakes over the tower playfield. */
+  /** Draws active weather (rain/snow) plus seasonal festival drifting petals, leaves, or winter snow. */
   public renderWeatherOverlay(ctx: CanvasRenderingContext2D, reducedMotion: boolean): void {
-    if (this.weather === "clear") return;
-
-    const isRain = this.weather === "rain";
+    const season = this.getSeason();
     ctx.save();
-    for (let i = 0; i < this.particles.length; i++) {
-      if (reducedMotion && i % 2 === 1) continue;
-      const p = this.particles[i];
-      const px = Math.round(p.x);
-      const py = Math.round(p.y);
-      if (isRain) {
-        ctx.fillStyle = "rgba(182, 222, 255, 0.55)";
-        ctx.fillRect(px, py, 1, p.len);
-        ctx.fillRect(px - 1, py + Math.floor(p.len / 2), 1, Math.ceil(p.len / 2));
-      } else {
-        ctx.fillStyle = "rgba(255, 250, 244, 0.85)";
-        const sz = i % 3 === 0 ? 2 : 1;
-        ctx.fillRect(px, py, sz, sz);
+
+    // Seasonal festival ambient particles
+    if (season === "spring" || season === "autumn" || season === "winter") {
+      for (let i = 0; i < this.seasonParticles.length; i++) {
+        if (reducedMotion && i % 2 === 1) continue;
+        const p = this.seasonParticles[i];
+        const px = Math.round(p.x);
+        const py = Math.round(p.y);
+        if (season === "spring") {
+          ctx.fillStyle = i % 2 === 0 ? "#f5a4c2" : "#ffd1e0";
+          ctx.fillRect(px, py, 2, 2);
+        } else if (season === "autumn") {
+          ctx.fillStyle = i % 3 === 0 ? "#d93848" : i % 3 === 1 ? "#d97736" : "#e0aa2b";
+          ctx.fillRect(px, py, 2, 2);
+        } else if (season === "winter" && this.weather === "clear") {
+          ctx.fillStyle = "rgba(255, 250, 244, 0.78)";
+          ctx.fillRect(px, py, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
+        }
+      }
+    }
+
+    if (this.weather !== "clear") {
+      const isRain = this.weather === "rain";
+      for (let i = 0; i < this.particles.length; i++) {
+        if (reducedMotion && i % 2 === 1) continue;
+        const p = this.particles[i];
+        const px = Math.round(p.x);
+        const py = Math.round(p.y);
+        if (isRain) {
+          ctx.fillStyle = "rgba(182, 222, 255, 0.55)";
+          ctx.fillRect(px, py, 1, p.len);
+          ctx.fillRect(px - 1, py + Math.floor(p.len / 2), 1, Math.ceil(p.len / 2));
+        } else {
+          ctx.fillStyle = "rgba(255, 250, 244, 0.85)";
+          const sz = i % 3 === 0 ? 2 : 1;
+          ctx.fillRect(px, py, sz, sz);
+        }
       }
     }
     ctx.restore();

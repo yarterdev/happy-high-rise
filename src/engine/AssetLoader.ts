@@ -79,6 +79,15 @@ const SPRITE_MANIFEST: ReadonlyArray<readonly [string, string]> = [
   ["floor_lamp", "decor/floor_lamp.png"],
   ["monstera_plant", "decor/monstera_plant.png"],
   ["record_player", "decor/record_player.png"],
+  // Step 17 Seasonal Festival Decor (8)
+  ["sakura_bonsai", "decor/sakura_bonsai.png"],
+  ["petal_garland", "decor/petal_garland.png"],
+  ["paper_lantern_string", "decor/paper_lantern_string.png"],
+  ["shaved_ice_stand", "decor/shaved_ice_stand.png"],
+  ["pumpkin_stack", "decor/pumpkin_stack.png"],
+  ["harvest_wreath", "decor/harvest_wreath.png"],
+  ["mini_pine_tree", "decor/mini_pine_tree.png"],
+  ["cocoa_mug_display", "decor/cocoa_mug_display.png"],
   // Hats & Accessories (5 + 5 v2.0)
   ["hat_chef", "hats/hat_chef.png"],
   ["hat_beanie", "hats/hat_beanie.png"],

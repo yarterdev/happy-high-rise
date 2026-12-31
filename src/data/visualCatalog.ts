@@ -1,10 +1,15 @@
-import { getHeadTopOffset } from "../entities/NPCEntity";
-import type { CabId, CompanionId, FloorData, FloorType, SpeciesId } from "../models/GameTypes";
+import { getHatCatalogItem } from "../config/CosmeticCatalog";
+import type { CabId, CompanionId, FloorData, FloorType, HatId, SpeciesId } from "../models/GameTypes";
 
 export interface SpeciesVisualSpec {
   id: SpeciesId;
   spriteKey: string;
   spritePath: string;
+  /** Top-of-head alpha row in 16x22px sprite coordinates (also drives hat placement). */
+  hatOffsetY: number;
+  /** Eye-line center row in 16x22px sprite coordinates (drives face/eye accessories like glasses). */
+  eyeOffsetY: number;
+  /** @deprecated alias for hatOffsetY */
   headTopOffset: number;
 }
 
@@ -43,27 +48,53 @@ export const FLOOR_VISUAL_CATALOG: Readonly<Record<FloorType, readonly string[]>
   entertainment: ["floor_entertainment"],
 };
 
+const RAW_SPECIES_OFFSETS: Readonly<Record<SpeciesId, { hatOffsetY: number; eyeOffsetY: number }>> = {
+  cat_orange: { hatOffsetY: 2, eyeOffsetY: 9 },
+  shiba: { hatOffsetY: 0, eyeOffsetY: 8 },
+  frog_green: { hatOffsetY: 0, eyeOffsetY: 4 },
+  bear_brown: { hatOffsetY: 1, eyeOffsetY: 8 },
+  fox_red: { hatOffsetY: 3, eyeOffsetY: 10 },
+  penguin: { hatOffsetY: 0, eyeOffsetY: 7 },
+  capybara: { hatOffsetY: 0, eyeOffsetY: 6 },
+  rabbit_cream: { hatOffsetY: 0, eyeOffsetY: 9 },
+  otter: { hatOffsetY: 2, eyeOffsetY: 8 },
+  red_panda: { hatOffsetY: 3, eyeOffsetY: 10 },
+  owl: { hatOffsetY: 0, eyeOffsetY: 7 },
+  axolotl_pink: { hatOffsetY: 6, eyeOffsetY: 12 },
+};
+
 export const SPECIES_CATALOG: readonly SpeciesVisualSpec[] = (
-  [
-    "cat_orange",
-    "shiba",
-    "frog_green",
-    "bear_brown",
-    "fox_red",
-    "penguin",
-    "capybara",
-    "rabbit_cream",
-    "otter",
-    "red_panda",
-    "owl",
-    "axolotl_pink",
-  ] as const
+  Object.keys(RAW_SPECIES_OFFSETS) as SpeciesId[]
 ).map((id) => ({
   id,
   spriteKey: id,
   spritePath: `assets/sprites/animals/${id}.png`,
-  headTopOffset: getHeadTopOffset(id),
+  hatOffsetY: RAW_SPECIES_OFFSETS[id].hatOffsetY,
+  eyeOffsetY: RAW_SPECIES_OFFSETS[id].eyeOffsetY,
+  headTopOffset: RAW_SPECIES_OFFSETS[id].hatOffsetY,
 }));
+
+export function getSpeciesVisualSpec(speciesKey: string): { hatOffsetY: number; eyeOffsetY: number } {
+  const found = RAW_SPECIES_OFFSETS[speciesKey as SpeciesId];
+  if (found) return found;
+  if (speciesKey === "vip_celebrity") return { hatOffsetY: 1, eyeOffsetY: 8 };
+  return { hatOffsetY: 0, eyeOffsetY: 8 };
+}
+
+/**
+ * Shared sprite-space Y top coordinate (in 16x22px animal space) for a 14x10px hat or eye accessory.
+ * Used identically by Canvas NPCEntity, NeighborProfileModal, and NeighborDirectoryModal!
+ */
+export function getAccessoryOffsetY(speciesKey: string, hatId: HatId): number {
+  const { hatOffsetY, eyeOffsetY } = getSpeciesVisualSpec(speciesKey);
+  const meta = getHatCatalogItem(hatId);
+  if (meta.anchor === "eyes") {
+    // Lens vertical center inside 14x10px acc_round_glasses.png sits at row 5.5
+    return eyeOffsetY - 6;
+  }
+  // Hat bottom brim (row 9..10) tucks 3px onto crown so hats sit cleanly above eyes
+  return hatOffsetY - 7;
+}
 
 export const COMPANION_CATALOG: readonly CompanionVisualSpec[] = [
   {

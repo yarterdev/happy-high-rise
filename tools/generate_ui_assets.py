@@ -1012,6 +1012,93 @@ def build_contact_sheet_v2() -> None:
     print(f"[OK] {out_path.name} -> {sheet.size[0]}x{sheet.size[1]}px")
 
 
+def generate_seasonal_decor() -> None:
+    """Step 17: 8 Seasonal Festival decor items (wall 20x18, floor 36x24, accent 16x26)."""
+    def blank(w: int, h: int) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+        im = Image.new("RGBA", (w, h), CLEAR)
+        return im, ImageDraw.Draw(im)
+
+    # SPRING 1: sakura_bonsai (accent 16x26)
+    im, d = blank(16, 26)
+    d.rectangle([3, 18, 12, 23], fill=TEAL, outline=INK)
+    d.rectangle([4, 23, 11, 24], fill=TEAL_DARK, outline=INK)
+    d.line([(8, 18), (8, 12), (5, 9)], fill=WALNUT, width=2)
+    d.line([(8, 13), (11, 10)], fill=WALNUT, width=2)
+    for (cx, cy, r, c) in [(5, 8, 4, ROSE), (11, 9, 4, PINK), (8, 5, 4, PINK), (7, 4, 2, BLUSH), (11, 7, 1, BLUSH)]:
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=c, outline=INK if r >= 4 else None)
+    save_img(im, "decor/sakura_bonsai.png")
+
+    # SPRING 2: petal_garland (wall 20x18)
+    im, d = blank(20, 18)
+    d.arc([1, 2, 18, 14], start=0, end=180, fill=INK, width=2)
+    for (x, y, c) in [(3, 9, PINK), (6, 12, BLUSH), (10, 13, ROSE), (14, 12, PINK), (17, 9, BLUSH)]:
+        d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=c, outline=INK)
+        d.point((x, y), fill=GOLD)
+    save_img(im, "decor/petal_garland.png")
+
+    # SUMMER 1: paper_lantern_string (wall 20x18)
+    im, d = blank(20, 18)
+    d.line([(0, 4), (19, 4)], fill=INK, width=1)
+    for (lx, c1, c2) in [(4, CRIMSON, GOLD), (10, ORANGE, BUTTER), (16, CRIMSON, GOLD)]:
+        d.rectangle([lx - 2, 5, lx + 2, 12], fill=c1, outline=INK)
+        d.rectangle([lx - 1, 7, lx + 1, 10], fill=c2)
+        d.line([(lx, 12), (lx, 15)], fill=GOLD_DARK)
+    save_img(im, "decor/paper_lantern_string.png")
+
+    # SUMMER 2: shaved_ice_stand (floor 36x24)
+    im, d = blank(36, 24)
+    d.rectangle([4, 11, 31, 22], fill=OAK, outline=INK)
+    d.rectangle([6, 14, 29, 20], fill=CREAM, outline=WALNUT)
+    # Striped awning
+    for x in range(2, 34, 4):
+        col = AQUA if (x // 4) % 2 == 0 else IVORY
+        d.rectangle([x, 3, min(33, x + 3), 8], fill=col, outline=INK)
+    # Shaved ice bowls
+    for bx in (11, 18, 25):
+        d.polygon([(bx - 3, 11), (bx + 3, 11), (bx, 6)], fill=SKY, outline=INK)
+        d.point((bx, 7), fill=ROSE if bx != 18 else LIME)
+    save_img(im, "decor/shaved_ice_stand.png")
+
+    # AUTUMN 1: pumpkin_stack (floor 36x24)
+    im, d = blank(36, 24)
+    d.ellipse([5, 11, 21, 23], fill=ORANGE, outline=INK)
+    d.ellipse([18, 13, 31, 23], fill=APRICOT, outline=INK)
+    d.ellipse([11, 5, 24, 16], fill=ORANGE, outline=INK)
+    d.rectangle([17, 2, 18, 5], fill=EMERALD_MID, outline=INK)
+    d.point((11, 14), fill=BUTTER); d.point((16, 8), fill=BUTTER)
+    save_img(im, "decor/pumpkin_stack.png")
+
+    # AUTUMN 2: harvest_wreath (wall 20x18)
+    im, d = blank(20, 18)
+    d.ellipse([3, 2, 16, 15], fill=ORANGE, outline=INK)
+    d.ellipse([6, 5, 13, 12], fill=CLEAR, outline=INK)
+    for (bx, by, c) in [(5, 5, GOLD), (14, 5, CRIMSON), (5, 12, CRIMSON), (14, 12, GOLD), (10, 14, LEAF)]:
+        d.rectangle([bx - 1, by - 1, bx + 1, by + 1], fill=c)
+    save_img(im, "decor/harvest_wreath.png")
+
+    # WINTER 1: mini_pine_tree (accent 16x26)
+    im, d = blank(16, 26)
+    d.rectangle([5, 20, 10, 24], fill=CRIMSON_DARK, outline=INK)
+    d.rectangle([7, 17, 8, 20], fill=WALNUT)
+    d.polygon([(8, 2), (2, 11), (14, 11)], fill=EMERALD_MID, outline=INK)
+    d.polygon([(8, 7), (1, 18), (15, 18)], fill=EMERALD, outline=INK)
+    d.rectangle([7, 0, 9, 2], fill=GOLD, outline=INK)
+    for (ox, oy, c) in [(6, 10, CRIMSON), (10, 13, GOLD), (5, 15, IVORY), (11, 16, ROSE)]:
+        d.rectangle([ox, oy, ox + 1, oy + 1], fill=c)
+    save_img(im, "decor/mini_pine_tree.png")
+
+    # WINTER 2: cocoa_mug_display (floor 36x24)
+    im, d = blank(36, 24)
+    d.rectangle([3, 13, 32, 22], fill=WALNUT, outline=INK)
+    d.rectangle([5, 14, 30, 16], fill=OAK)
+    for (mx, c) in [(9, CRIMSON), (18, TEAL), (27, ROSE)]:
+        d.rectangle([mx - 3, 7, mx + 2, 13], fill=c, outline=INK)
+        d.rectangle([mx + 2, 8, mx + 4, 11], fill=c, outline=INK)
+        d.line([(mx - 2, 8), (mx + 1, 8)], fill=IVORY)
+        d.point((mx - 1, 4), fill=WHITE); d.point((mx + 1, 2), fill=WHITE)
+    save_img(im, "decor/cocoa_mug_display.png")
+
+
 def main() -> None:
     generate_ui_9slices()
     generate_elevator_and_scaffolding()
@@ -1019,9 +1106,10 @@ def main() -> None:
     generate_v2_hats()
     generate_companions()
     generate_themed_cabs()
+    generate_seasonal_decor()
     generate_icons()
     build_contact_sheet_v2()
-    print("[DONE] Generated all v1.0 + Step 16 (v2.0) UI/Hat/Companion/Cab sprites & _contact_sheet_v2.png!")
+    print("[DONE] Generated all v1.0 + Step 16 + Step 17 sprites & _contact_sheet_v2.png!")
 
 
 if __name__ == "__main__":

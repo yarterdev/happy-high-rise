@@ -191,6 +191,45 @@ HANDLE_HOLE_SEEDS: dict[str, list[tuple[int, int]]] = {
     "teapot": [(37, 16)],
 }
 
+# Reproducible high-res enclosed pure-white hole cutouts punched BEFORE BOX downscaling
+# (prevents white halo bleed inside wreath center, awning gaps, lantern loops, mug handles)
+RAW_HOLE_SEEDS: dict[str, list[tuple[int, int]]] = {
+    "harvest_wreath": [(513, 305)],
+    "shaved_ice_stand": [(215, 396), (168, 403), (513, 401)],
+    "paper_lantern_string": [(208, 360), (498, 424), (784, 360)],
+    "sakura_bonsai": [(353, 465), (310, 433)],
+    "cocoa_mug_display": [(191, 395)],
+}
+
+
+def punch_raw_white_holes(arr: np.ndarray, seeds: list[tuple[int, int]]) -> np.ndarray:
+    """BFS flood-fill enclosed high-res pure-white/near-white background holes to alpha=0."""
+    h, w, _ = arr.shape
+    out = arr.copy()
+    visited = np.zeros((h, w), dtype=bool)
+    q: deque[tuple[int, int]] = deque()
+
+    def is_bg_white(y: int, x: int) -> bool:
+        if out[y, x, 3] < 128:
+            return False
+        r, g, b = int(out[y, x, 0]), int(out[y, x, 1]), int(out[y, x, 2])
+        return r >= 228 and g >= 228 and b >= 228 and (max(r, g, b) - min(r, g, b)) <= 18
+
+    for sx, sy in seeds:
+        if 0 <= sy < h and 0 <= sx < w and is_bg_white(sy, sx):
+            visited[sy, sx] = True
+            q.append((sy, sx))
+
+    while q:
+        cy, cx = q.popleft()
+        out[cy, cx] = (0, 0, 0, 0)
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            ny, nx = cy + dy, cx + dx
+            if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and is_bg_white(ny, nx):
+                visited[ny, nx] = True
+                q.append((ny, nx))
+    return out
+
 
 def punch_enclosed_holes(arr: np.ndarray, seeds: list[tuple[int, int]]) -> np.ndarray:
     """BFS flood-fill enclosed low-saturation white/cream/gray matte pixels to alpha=0."""
@@ -424,6 +463,11 @@ def process_smart_subject(
     # Step 2: remove opaque / checkerboard AI matte background
     arr = corner_flood_fill_remove_bg(arr, tolerance=tolerance)
 
+    # Step 2b: punch enclosed high-res white holes before downscaling (zero white halo bleed)
+    raw_seeds = RAW_HOLE_SEEDS.get(src_path.stem)
+    if raw_seeds:
+        arr = punch_raw_white_holes(arr, raw_seeds)
+
     # Step 3: threshold alpha and erode 1px on high-res mask
     mask = arr[:, :, 3] >= 128
     # Only erode if subject is big enough that erosion won't erase it
@@ -501,6 +545,11 @@ def process_smart_subject(
     hole_seeds = HANDLE_HOLE_SEEDS.get(src_path.stem)
     if hole_seeds:
         c_arr = punch_enclosed_holes(c_arr, hole_seeds)
+
+    # Step 11: reproducible surgical alpha=0 cleanup for jagged inner outline teeth
+    if src_path.stem == "shaved_ice_stand" and target_w == 36 and target_h == 24:
+        for ax in (13, 15, 17, 19, 21):
+            c_arr[8, ax] = (0, 0, 0, 0)
 
     result = Image.fromarray(c_arr, mode="RGBA")
     dst_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1337,17 +1386,108 @@ def build_contact_sheet_v15(out_path: Path | None = None) -> Path:
     return out_path
 
 
+SEASONAL_DECOR_SPECS: list[tuple[str, str, int, int, bool, str]] = [
+    # (subdir, stem, target_w, target_h, align_bottom, label)
+    ("decor", "sakura_bonsai", 16, 26, True, "Spring (accent)"),
+    ("decor", "petal_garland", 20, 18, False, "Spring (wall)"),
+    ("decor", "paper_lantern_string", 20, 18, False, "Summer (wall)"),
+    ("decor", "shaved_ice_stand", 36, 24, True, "Summer (floor)"),
+    ("decor", "pumpkin_stack", 36, 24, True, "Autumn (floor)"),
+    ("decor", "harvest_wreath", 20, 18, False, "Autumn (wall)"),
+    ("decor", "mini_pine_tree", 16, 26, True, "Winter (accent)"),
+    ("decor", "cocoa_mug_display", 36, 24, True, "Winter (floor)"),
+]
+
+
+def process_seasonal() -> None:
+    for subdir, stem, tw, th, align_bottom, _label in SEASONAL_DECOR_SPECS:
+        src = RAW_DIR / subdir / f"{stem}.png"
+        if not src.exists():
+            print(f"[SKIP] Missing raw seasonal decor: {src}")
+            continue
+        dst = OUT_DIR / subdir / f"{stem}.png"
+        img = process_smart_subject(
+            src,
+            dst,
+            tw,
+            th,
+            align_bottom_inside_outline=align_bottom,
+            add_outline=True,
+            tolerance=32.0,
+        )
+        arr = np.array(img)
+        trans_px = int(np.sum(arr[:, :, 3] == 0))
+        print(
+            f"[OK] {stem}.png -> {img.size[0]}x{img.size[1]}px "
+            f"(alpha=0 px: {trans_px}) ({dst.relative_to(REPO_ROOT)})"
+        )
+
+
+def build_contact_sheet_v2_seasonal(out_path: Path | None = None) -> Path:
+    if out_path is None:
+        out_path = OUT_DIR / "_contact_sheet_v2_seasonal.png"
+
+    cols, rows = 4, 2
+    cell_w, cell_h, pad = 228, 182, 16
+    width = cols * cell_w + pad * 2
+    height = rows * cell_h + 64 + pad
+
+    sheet = Image.new("RGBA", (width, height), (*hex_to_rgb("#f5ebd6"), 255))
+    draw = ImageDraw.Draw(sheet)
+    ink = (*hex_to_rgb("#2b1b12"), 255)
+    muted = (*hex_to_rgb("#664a34"), 255)
+    oak = (*hex_to_rgb("#7a4b2a"), 255)
+    card_bg = (*hex_to_rgb("#ede0c4"), 255)
+
+    draw.text((pad, 14), "Happy High-Rise v2.0 - Step 17 Seasonal Decor (1x & 4x)", fill=ink)
+    draw.text((pad, 34), "Processed via process_pixel_assets.py | Checkerboard = alpha=0", fill=muted)
+
+    for idx, (subdir, stem, tw, th, _ab, label) in enumerate(SEASONAL_DECOR_SPECS):
+        r, c = divmod(idx, cols)
+        cx = pad + c * cell_w
+        cy = 60 + r * cell_h
+        draw.rectangle([cx + 4, cy + 4, cx + cell_w - 6, cy + cell_h - 6], fill=card_bg, outline=oak, width=2)
+
+        box_x, box_y, box_w, box_h = cx + 14, cy + 14, cell_w - 28, 122
+        _draw_checkerboard(sheet, box_x, box_y, box_w, box_h, chk=8)
+
+        sprite_path = OUT_DIR / subdir / f"{stem}.png"
+        if sprite_path.exists():
+            im = Image.open(sprite_path).convert("RGBA")
+            sw, sh = im.size
+            scale = 4 if (sw * 4 <= box_w - 16 and sh * 4 <= box_h - 10) else 3
+            big = im.resize((sw * scale, sh * scale), Image.Resampling.NEAREST)
+            bx = box_x + (box_w - big.width) // 2 - 12
+            by = box_y + (box_h - big.height) // 2
+            sheet.alpha_composite(big, (max(box_x, bx), max(box_y, by)))
+            sheet.alpha_composite(im, (box_x + box_w - sw - 6, box_y + box_h - sh - 6))
+            trans_px = int(np.sum(np.array(im)[:, :, 3] == 0))
+            draw.text((cx + 14, cy + 142), f"{stem} ({sw}x{sh})", fill=ink)
+            draw.text((cx + 14, cy + 157), f"{label} | a=0:{trans_px}", fill=muted)
+        else:
+            draw.text((cx + 14, cy + 142), f"MISSING: {stem}", fill=oak)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_path, format="PNG")
+    return out_path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Happy High-Rise 48-color pixel asset unifier")
     parser.add_argument(
         "--only",
-        choices=["animals", "portrait", "floors", "props", "rooftop", "sublevels", "v15"],
+        choices=["animals", "portrait", "floors", "props", "rooftop", "sublevels", "v15", "seasonal"],
         help="Process one group",
     )
     parser.add_argument("--all", action="store_true", help="Process all available raw asset groups")
     parser.add_argument("--contact-sheet-2a", action="store_true", help="Generate _contact_sheet_2a.png")
     parser.add_argument("--contact-sheet", action="store_true", help="Generate Step 2B _contact_sheet.png")
     parser.add_argument("--contact-sheet-v15", action="store_true", help="Generate Step 12 _contact_sheet_v15.png")
+    parser.add_argument(
+        "--contact-sheet-v2-seasonal",
+        action="store_true",
+        help="Generate Step 17 _contact_sheet_v2_seasonal.png",
+    )
     args = parser.parse_args()
 
     if args.only == "animals":
@@ -1367,6 +1507,8 @@ def main() -> None:
     elif args.only == "v15":
         process_rooftop()
         process_sublevels()
+    elif args.only == "seasonal":
+        process_seasonal()
     elif args.all:
         process_animals()
         process_portrait()
@@ -1374,6 +1516,7 @@ def main() -> None:
         process_props()
         process_rooftop()
         process_sublevels()
+        process_seasonal()
 
     if args.contact_sheet_2a:
         sheet = build_contact_sheet_2a()
@@ -1387,7 +1530,20 @@ def main() -> None:
         sheet = build_contact_sheet_v15()
         print(f"[OK] Contact sheet v1.5 -> {sheet.relative_to(REPO_ROOT)}")
 
-    if not any([args.only, args.all, args.contact_sheet_2a, args.contact_sheet, args.contact_sheet_v15]):
+    if args.contact_sheet_v2_seasonal:
+        sheet = build_contact_sheet_v2_seasonal()
+        print(f"[OK] Contact sheet v2 seasonal -> {sheet.relative_to(REPO_ROOT)}")
+
+    if not any(
+        [
+            args.only,
+            args.all,
+            args.contact_sheet_2a,
+            args.contact_sheet,
+            args.contact_sheet_v15,
+            args.contact_sheet_v2_seasonal,
+        ]
+    ):
         parser.print_help()
 
 

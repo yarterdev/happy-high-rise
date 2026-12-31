@@ -2,10 +2,11 @@ import { DECOR_CATALOG, HAT_CATALOG } from "../config/CosmeticCatalog";
 import { APP_VERSION, SAVE_BACKUP_FILENAME } from "../config/ThemeConstants";
 import { AssetLoader } from "../engine/AssetLoader";
 import { getHeadTopOffset } from "../entities/NPCEntity";
-import { ALL_SPECIES, type FloorData, type VipType } from "../models/GameTypes";
-import { AudioManager } from "../systems/AudioManager";
+import { ALL_SPECIES, type FloorData, type SeasonId, type VipType } from "../models/GameTypes";
+import { ALL_RADIO_STATIONS, AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
 import { I18n, t, type SupportedLanguage } from "../systems/I18n";
+import { ALL_SEASONS, SkyWeatherSystem } from "../systems/SkyWeatherSystem";
 import { getFloorSynergies } from "../systems/SynergySystem";
 import { openCompatibilityModal } from "./CompatibilityModal";
 import { createInlineCurrency } from "./CurrencyUI";
@@ -1289,6 +1290,74 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
     bodyEl.appendChild(
       makeSlider(t("settings.sfx"), s.sfxVolume, (v) => gm.updateSettings({ sfxVolume: v })),
     );
+
+    // Step 17: Tower Radio 4-station picker
+    const radioGroup = document.createElement("div");
+    radioGroup.className = "hhr-settings-group";
+    const radioLabel = document.createElement("div");
+    radioLabel.className = "hhr-settings-group-label";
+    radioLabel.textContent = t("settings.radio_label");
+    const radioRow = document.createElement("div");
+    radioRow.className = "hhr-radio-row";
+    const activeStation = s.radioStation ?? AudioManager.getInstance().getRadioStation();
+    const radioButtons: HTMLButtonElement[] = [];
+    for (const stationId of ALL_RADIO_STATIONS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `hhr-tab-btn${activeStation === stationId ? " is-active" : ""}`;
+      btn.dataset.radioBtn = stationId;
+      btn.textContent = t(`radio.${stationId}`);
+      btn.addEventListener("click", () => {
+        AudioManager.getInstance().playTap();
+        void AudioManager.getInstance().setRadioStation(stationId);
+        gm.updateSettings({ radioStation: stationId });
+        for (const rb of radioButtons) {
+          rb.classList.toggle("is-active", rb.dataset.radioBtn === stationId);
+        }
+        showStatus(t("radio.now_playing", { station: t(`radio.${stationId}`) }));
+      });
+      radioButtons.push(btn);
+      radioRow.appendChild(btn);
+    }
+    radioGroup.append(radioLabel, radioRow);
+    bodyEl.appendChild(radioGroup);
+
+    // Step 17: Season Preview (QA) override picker
+    const seasonGroup = document.createElement("div");
+    seasonGroup.className = "hhr-settings-group";
+    const seasonLabel = document.createElement("div");
+    seasonLabel.className = "hhr-settings-group-label";
+    seasonLabel.textContent = t("settings.season_label");
+    const seasonRow = document.createElement("div");
+    seasonRow.className = "hhr-season-row";
+    const activeSeasonPreview: SeasonId | null = s.seasonPreview ?? SkyWeatherSystem.getInstance().getSeasonOverride();
+    const seasonOpts: Array<{ value: SeasonId | null; labelKey: "season.auto" | "season.spring" | "season.summer" | "season.autumn" | "season.winter" }> = [
+      { value: null, labelKey: "season.auto" },
+      ...ALL_SEASONS.map((sid) => ({ value: sid, labelKey: `season.${sid}` as const })),
+    ];
+    const seasonButtons: HTMLButtonElement[] = [];
+    for (const opt of seasonOpts) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `hhr-tab-btn${activeSeasonPreview === opt.value ? " is-active" : ""}`;
+      btn.dataset.seasonBtn = opt.value ?? "auto";
+      btn.textContent = t(opt.labelKey);
+      btn.addEventListener("click", () => {
+        AudioManager.getInstance().playTap();
+        SkyWeatherSystem.getInstance().setSeasonOverride(opt.value);
+        gm.updateSettings({ seasonPreview: opt.value });
+        const resolved = SkyWeatherSystem.getInstance().getSeason();
+        gm.ensureSeasonalBulletinPost(resolved);
+        for (const sb of seasonButtons) {
+          sb.classList.toggle("is-active", sb.dataset.seasonBtn === (opt.value ?? "auto"));
+        }
+        showStatus(`${t(`season.${resolved}`)}!`);
+      });
+      seasonButtons.push(btn);
+      seasonRow.appendChild(btn);
+    }
+    seasonGroup.append(seasonLabel, seasonRow);
+    bodyEl.appendChild(seasonGroup);
 
     // Boolean Toggles
     const toggles: Array<{
