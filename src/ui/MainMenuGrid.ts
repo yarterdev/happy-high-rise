@@ -929,6 +929,39 @@ export function openMainMenuGrid(options: OpenMainMenuOptions): void {
       decGrid.appendChild(cell);
     }
     bodyEl.appendChild(decGrid);
+
+    // Step 18: Souvenir Stamps collected from visiting ?guest= Tourists
+    const stamps = gm.getSouvenirStamps();
+    const sec4 = document.createElement("div");
+    sec4.className = "hhr-section-label";
+    sec4.textContent = `${t("menu.album_stamps")} (${stamps.length})`;
+    bodyEl.appendChild(sec4);
+
+    if (stamps.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "hhr-menu-hint";
+      empty.textContent = t("album.stamps_empty");
+      bodyEl.appendChild(empty);
+    } else {
+      const stampList = document.createElement("div");
+      stampList.className = "hhr-stamp-list";
+      for (const st of stamps) {
+        const card = document.createElement("div");
+        card.className = "hhr-stamp-card";
+        const av = img(`assets/sprites/animals/${st.species}.png`, st.guestName);
+        av.className = "hhr-stamp-av";
+        const info = document.createElement("div");
+        info.className = "hhr-stamp-copy";
+        const top = document.createElement("strong");
+        top.textContent = `${st.guestName} • ${st.floorName}`;
+        const q = document.createElement("small");
+        q.textContent = `"${st.phrase}"`;
+        info.append(top, q);
+        card.append(av, info);
+        stampList.appendChild(card);
+      }
+      bodyEl.appendChild(stampList);
+    }
   };
 
   const renderConnectView = () => {

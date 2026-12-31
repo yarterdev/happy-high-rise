@@ -84,6 +84,8 @@ export interface QueuePassenger {
   targetFloor: number | null;
   /** Step 14 Subway Platform Rush Hour wave passenger (2x tip). */
   isRushHour?: boolean;
+  /** Step 18 Shareable Tourist VIP visiting via ?guest= link or pasted code. */
+  tourist?: import("../models/GameTypes").TouristGuestPayload;
 }
 
 export interface DeliveredPassengerEvent {
@@ -478,6 +480,54 @@ export class ElevatorSystem {
 
   public getRushWaveRemaining(): number {
     return this.rushWaveRemaining;
+  }
+
+  /**
+   * Step 18: Spawns a visiting Tourist Neighbor from a `?guest=` URL or pasted Base64URL code.
+   * Rides the elevator as a VIP; delivering awards a Souvenir Stamp + custom Tower Bulletin review.
+   */
+  public spawnTouristGuest(guest: import("../models/GameTypes").TouristGuestPayload): QueuePassenger | null {
+    const gm = GameManager.getInstance();
+    const maxBuilt = Math.max(1, gm.getMaxFloorIndex());
+    const localX = VIP_QUEUE_LOCAL_X[Math.min(this.vipQueue.length, VIP_QUEUE_LOCAL_X.length - 1)] ?? 124;
+
+    const entity = new NPCEntity({
+      id: `tourist_${this.seq++}`,
+      speciesKey: guest.species,
+      hatId: guest.hat,
+      floorIndex: 0,
+      localX,
+      walkSpeedPxPerSec: BOARD_WALK_SPEED,
+    });
+    entity.facingLeft = true;
+
+    const passenger: QueuePassenger = {
+      id: entity.id,
+      entity,
+      species: guest.species,
+      hatId: guest.hat,
+      isVip: true,
+      vipType: "celebrity",
+      targetFloor: 1 + Math.floor(Math.random() * maxBuilt),
+      tourist: guest,
+    };
+
+    if (this.vipQueue.length < MAX_VIP_QUEUE_SIZE) {
+      this.vipQueue.push(passenger);
+    } else {
+      // Never drop a friend's invite — swap onto the front of the Lobby waiting queue
+      this.vipQueue.unshift(passenger);
+      if (this.vipQueue.length > MAX_VIP_QUEUE_SIZE) {
+        this.vipQueue.pop();
+      }
+    }
+    this.vipQueue.forEach((p, idx) => {
+      if (p.entity.localX > 20) {
+        p.entity.localX = VIP_QUEUE_LOCAL_X[idx] ?? 150;
+      }
+    });
+    this.onToast?.(`${guest.name} arrived! Ride them up to any floor!`);
+    return passenger;
   }
 
   /**
@@ -975,8 +1025,23 @@ export class ElevatorSystem {
       worldSpace: true,
     });
 
-    // Execute VIP Powers on arrival (Step 9A)
-    if (passenger.isVip && passenger.vipType) {
+    // Step 18: Shareable Tourist VIP delivery -> Souvenir Stamp + tips + custom Tower Bulletin review
+    if (passenger.tourist) {
+      const floorName = gm.getFloor(floorIndex)?.name ?? `F${floorIndex + 1}`;
+      gm.awardSouvenirStamp(passenger.tourist, floorName);
+      audio.playPerfect();
+      this.spawnPopup({
+        kind: "text",
+        x: SHAFT_WIDTH + 90,
+        y: floorTopWorldY + 24,
+        text: "STAMP +2C!",
+        color: PALETTE.goldHighlight,
+        durationSec: 1.8,
+        worldSpace: true,
+      });
+      this.onToast?.(`${passenger.tourist.name} left a Souvenir Stamp & review! (+150, +2C)`);
+    } else if (passenger.isVip && passenger.vipType) {
+      // Execute VIP Powers on arrival (Step 9A)
       const power = gm.applyVipPower(passenger.vipType, floorIndex);
       if (power.kind === "big_spender") {
         const extra = power.coinsEarned ?? 0;

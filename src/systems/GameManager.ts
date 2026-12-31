@@ -27,8 +27,10 @@ import {
   type SeasonId,
   type SeekEventTheme,
   type SnackId,
+  type SouvenirStamp,
   type SpeciesId,
   type SubLevelId,
+  type TouristGuestPayload,
   type TowerTalkPost,
   type UserSettings,
 } from "../models/GameTypes";
@@ -198,6 +200,8 @@ export function createStarterState(): SaveState {
     unlockedCabs: ["cab_default"],
     equippedCabId: "cab_default",
     seenTips: [],
+    souvenirStamps: [],
+    towerName: "HAPPY HIGH-RISE",
   };
 }
 
@@ -2987,6 +2991,63 @@ export class GameManager {
       read: false,
     });
     this.saveManager.saveNow();
+  }
+
+  public getTowerName(): string {
+    return this.state.towerName?.trim() || "HAPPY HIGH-RISE";
+  }
+
+  public setTowerName(name: string): void {
+    const clean = name.replace(/[\u0000-\u001F\u007F<>]/g, "").trim().slice(0, 24);
+    this.state.towerName = clean || "HAPPY HIGH-RISE";
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+  }
+
+  public getDistrictName(): string {
+    return "Sunny Downtown";
+  }
+
+  public getCoupleCount(): number {
+    const coupledIds = this.state.neighbors.filter((n) => n.relationshipStatus === "couple").length;
+    return Math.floor(coupledIds / 2);
+  }
+
+  public getSouvenirStamps(): SouvenirStamp[] {
+    return this.state.souvenirStamps ?? [];
+  }
+
+  /**
+   * Step 18: Awards a Souvenir Stamp + tips + custom Tower Bulletin review when a ?guest= Tourist visits.
+   */
+  public awardSouvenirStamp(guest: TouristGuestPayload, floorName: string): SouvenirStamp {
+    const stamps = [...(this.state.souvenirStamps ?? [])];
+    const stamp: SouvenirStamp = {
+      id: `stamp_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      guestName: guest.name,
+      species: guest.species,
+      hatId: guest.hat,
+      phrase: guest.phrase,
+      floorName,
+      visitedAtMs: Date.now(),
+    };
+    stamps.unshift(stamp);
+    if (stamps.length > 32) stamps.length = 32;
+    this.state.souvenirStamps = stamps;
+
+    this.addCoins(150);
+    this.addCrystals(2);
+    this.addTowerTalkPost({
+      id: `post_tourist_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      authorName: guest.name,
+      authorSpecies: guest.species,
+      customText: `"${guest.phrase}" — ★ ${floorName}`,
+      timestampMs: Date.now(),
+      read: false,
+    });
+    this.emit("stateChanged", this.state);
+    this.saveManager.saveNow();
+    return stamp;
   }
 }
 

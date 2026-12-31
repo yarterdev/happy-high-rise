@@ -50,6 +50,7 @@ export interface HUDCallbacks {
   onOpenStore: () => void;
   onOpenDailyGift?: () => void;
   onOpenNeighborDirectory?: () => void;
+  onOpenPhotoHub?: () => void;
   onMissionPortraitTap: () => void;
   onToast: (msg: string) => void;
   onPhotoModeChange?: (active: boolean) => void;
@@ -258,9 +259,13 @@ export class HUDRenderer {
       return true;
     }
 
-    // 1. Camera button (Photo Mode)
+    // 1. Camera button -> Step 18 Photo & Share Hub (falls back to bare Photo Mode)
     if (pointInRect(pt, this.cameraBtnRect)) {
-      this.setPhotoMode(true);
+      if (this.callbacks.onOpenPhotoHub) {
+        this.callbacks.onOpenPhotoHub();
+      } else {
+        this.setPhotoMode(true);
+      }
       return true;
     }
 

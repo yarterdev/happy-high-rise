@@ -7,6 +7,7 @@ import {
   ALL_HATS,
   ALL_ROOFTOP_PROPS,
   ALL_SNACKS,
+  ALL_SPECIES,
   ALL_SUBLEVELS,
   createStarterAchievements,
   pickRandomSublevelName,
@@ -15,6 +16,7 @@ import {
   type RooftopPropId,
   type SaveState,
   type SnackId,
+  type SpeciesId,
   type SubLevelId,
   type UserSettings,
 } from "../models/GameTypes";
@@ -292,6 +294,33 @@ export function migrateSave(raw: unknown, createDefaultState: DefaultStateFactor
     unlockedCabs,
     equippedCabId,
     seenTips,
+    souvenirStamps: Array.isArray(src.souvenirStamps)
+      ? src.souvenirStamps
+          .filter(
+            (st): st is NonNullable<SaveState["souvenirStamps"]>[number] =>
+              Boolean(st) &&
+              typeof st === "object" &&
+              typeof (st as { guestName?: unknown }).guestName === "string" &&
+              ALL_SPECIES.includes((st as { species?: unknown }).species as SpeciesId),
+          )
+          .slice(0, 32)
+          .map((st) => ({
+            id: typeof st.id === "string" ? st.id.slice(0, 48) : `stamp_${Date.now()}`,
+            guestName: st.guestName.trim().slice(0, 16) || "Guest",
+            species: st.species,
+            hatId: ALL_HATS.includes(st.hatId) ? st.hatId : "none",
+            phrase: typeof st.phrase === "string" ? st.phrase.trim().slice(0, 48) : "",
+            floorName: typeof st.floorName === "string" ? st.floorName.trim().slice(0, 24) : "",
+            visitedAtMs:
+              typeof st.visitedAtMs === "number" && Number.isFinite(st.visitedAtMs)
+                ? st.visitedAtMs
+                : Date.now(),
+          }))
+      : [],
+    towerName:
+      typeof src.towerName === "string" && src.towerName.trim().length > 0
+        ? src.towerName.trim().slice(0, 24)
+        : "HAPPY HIGH-RISE",
   };
 }
 

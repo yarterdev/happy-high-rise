@@ -14,6 +14,7 @@ export interface OpenNeighborProfileOptions {
   onPanToFloor?: (floorIndex: number) => void;
   onOpenApartment?: (floorIndex: number) => void;
   onOpenWorkplace?: (floorIndex: number) => void;
+  onShareNeighbor?: (neighborId: string) => void;
 }
 
 /**
@@ -21,7 +22,7 @@ export interface OpenNeighborProfileOptions {
  * Opened by tapping a Neighbor sprite directly inside any floor OR from the Neighbor Directory.
  */
 export function openNeighborProfileModal(options: OpenNeighborProfileOptions): void {
-  const { modalManager, neighborId, onPanToFloor, onOpenApartment, onOpenWorkplace } = options;
+  const { modalManager, neighborId, onPanToFloor, onOpenApartment, onOpenWorkplace, onShareNeighbor } = options;
   const gm = GameManager.getInstance();
   const audio = AudioManager.getInstance();
 
@@ -228,6 +229,20 @@ export function openNeighborProfileModal(options: OpenNeighborProfileOptions): v
       openCompatibilityModal({ modalManager, initialAId: n.id });
     });
     actions.appendChild(matchBtn);
+
+    if (onShareNeighbor) {
+      const shareBtn = document.createElement("button");
+      shareBtn.type = "button";
+      shareBtn.className = "hhr-mini-btn is-amber";
+      shareBtn.dataset.profileShare = n.id;
+      shareBtn.textContent = t("profile.share_btn");
+      shareBtn.addEventListener("click", () => {
+        audio.playTap();
+        modalManager.pop();
+        onShareNeighbor(n.id);
+      });
+      actions.appendChild(shareBtn);
+    }
 
     root.appendChild(actions);
   };

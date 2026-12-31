@@ -308,6 +308,30 @@ export interface SaveState {
   unlockedCabs: CabId[];
   equippedCabId: CabId;
   seenTips: string[];
+  /** Step 18: Zero-server social & shareables (backward-compatible defaults) */
+  souvenirStamps?: SouvenirStamp[];
+  towerName?: string;
+}
+
+export type PhotoEmotionId = "none" | "sparkle" | "blush" | "music_notes" | "sleepy";
+
+export interface TouristGuestPayload {
+  name: string;
+  species: SpeciesId;
+  hat: HatId;
+  companion: CompanionId | null;
+  snack: SnackId;
+  phrase: string;
+}
+
+export interface SouvenirStamp {
+  id: string;
+  guestName: string;
+  species: SpeciesId;
+  hatId: HatId;
+  phrase: string;
+  floorName: string;
+  visitedAtMs: number;
 }
 
 export type RooftopPropId =

@@ -34,6 +34,7 @@ import { BigNumber } from "../models/BigNumber";
 import { ALL_SPECIES, type CommercialCategory } from "../models/GameTypes";
 import { AudioManager } from "../systems/AudioManager";
 import { GameManager } from "../systems/GameManager";
+import { consumeGuestFromUrl } from "../systems/GuestCodeSystem";
 import { t } from "../systems/I18n";
 import { SkyWeatherSystem } from "../systems/SkyWeatherSystem";
 import { getActiveSynergyLinks } from "../systems/SynergySystem";
@@ -45,6 +46,7 @@ import { HUDRenderer } from "../ui/HUDRenderer";
 import { openMainMenuGrid } from "../ui/MainMenuGrid";
 import { openNeighborDirectoryModal } from "../ui/NeighborDirectoryModal";
 import { openNeighborProfileModal } from "../ui/NeighborProfileModal";
+import { openPhotoBoothModal } from "../ui/PhotoBoothModal";
 import type { ModalManager } from "../ui/ModalManager";
 import { openMoveLevelModal } from "../ui/MoveLevelModal";
 import { openNewsFlashModal } from "../ui/NewsFlashModal";
@@ -330,6 +332,18 @@ export class TowerView {
           onOpenWorkplace: (fi) => this.openCommercialModal(fi),
         });
       },
+      onOpenPhotoHub: () => {
+        AudioManager.getInstance().playTap();
+        openPhotoBoothModal({
+          modalManager: this.modalManager,
+          assets: this.assets,
+          onSpawnTourist: (guest) => {
+            this.elevatorSystem.spawnTouristGuest(guest);
+          },
+          onPanToLobby: () => this.camera.panToFloor(0),
+          onToast: (msg) => this.showToast(msg),
+        });
+      },
       onMissionPortraitTap: () => {
         AudioManager.getInstance().playTap();
         const gm = GameManager.getInstance();
@@ -355,6 +369,12 @@ export class TowerView {
     this.tutorial = new TutorialOverlay(assets);
     // Step 17: Seed the current local-clock seasonal festival post on the Tower Bulletin
     GameManager.getInstance().ensureSeasonalBulletinPost(SkyWeatherSystem.getInstance().getSeason());
+    // Step 18: Consume any validated ?guest=<payload> Tourist invite from the URL on boot
+    const urlGuest = consumeGuestFromUrl();
+    if (urlGuest) {
+      this.elevatorSystem.spawnTouristGuest(urlGuest);
+      this.camera.panToFloor(0);
+    }
 
     // Protect fixed HUD bars (including bottom-right MENU) from canvas drag/elevator hijacking
     this.input.setHudRectChecker(
@@ -635,6 +655,17 @@ export class TowerView {
                 onPanToFloor: (fi) => this.camera.panToFloor(fi),
                 onOpenApartment: (fi) => this.openResidentialModal(fi),
                 onOpenWorkplace: (fi) => this.openCommercialModal(fi),
+                onShareNeighbor: (nid) => {
+                  openPhotoBoothModal({
+                    modalManager: this.modalManager,
+                    assets: this.assets,
+                    initialTab: "tourist",
+                    initialNeighborId: nid,
+                    onSpawnTourist: (guest) => this.elevatorSystem.spawnTouristGuest(guest),
+                    onPanToLobby: () => this.camera.panToFloor(0),
+                    onToast: (msg) => this.showToast(msg),
+                  });
+                },
               });
               return true;
             }

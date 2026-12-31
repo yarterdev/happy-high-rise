@@ -4131,3 +4131,245 @@ body.large-text #modal-root {
   color: var(--espresso-ink);
   box-shadow: inset 0 1px 0 #fff9df, 0 1px 0 rgba(74, 46, 27, 0.25);
 }
+
+/* Step 18: Photo Booth, Postcard Exporter, Tourist Codes & Album Souvenir Stamps */
+.hhr-share-modal {
+  width: min(94vw, calc(206px * var(--ui-scale)));
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: calc(5px * var(--ui-scale));
+}
+
+.hhr-share-tabs {
+  width: 100%;
+  display: flex;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.hhr-share-tabs .hhr-tab-btn {
+  flex: 1 1 0;
+  font-size: calc(5.8px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(2px * var(--ui-scale));
+}
+
+.hhr-share-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5px * var(--ui-scale));
+  overflow-y: auto;
+  max-height: 66vh;
+  padding-right: calc(2px * var(--ui-scale));
+}
+
+.hhr-booth-preview-wrap {
+  display: flex;
+  justify-content: center;
+  padding: calc(4px * var(--ui-scale));
+  background: #2b1b12;
+  border: 2px solid var(--oak-wood);
+  border-radius: calc(4px * var(--ui-scale));
+  flex-shrink: 0;
+}
+
+.hhr-booth-canvas {
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+.hhr-share-select,
+.hhr-share-input,
+.hhr-share-code-box {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: calc(5.8px * var(--ui-scale));
+  color: var(--espresso-ink);
+  background: #fffdf7;
+  border: 2px solid var(--oak-wood);
+  border-radius: calc(3px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(5px * var(--ui-scale));
+}
+
+.hhr-share-code-box {
+  resize: none;
+  word-break: break-all;
+  line-height: 1.3;
+  font-size: calc(5.0px * var(--ui-scale));
+}
+
+.hhr-share-inline-row {
+  display: flex;
+  gap: calc(4px * var(--ui-scale));
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.hhr-share-inline-row > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hhr-share-inline-row > button {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  padding: calc(4px * var(--ui-scale)) calc(7px * var(--ui-scale));
+}
+
+.hhr-share-name-row > button {
+  flex: 0 0 auto;
+}
+
+.hhr-emo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(3px * var(--ui-scale));
+}
+
+.hhr-emo-row .hhr-tab-btn {
+  flex: 1 1 18%;
+  font-size: calc(5px * var(--ui-scale));
+  padding: calc(3px * var(--ui-scale)) calc(2px * var(--ui-scale));
+}
+
+.hhr-booth-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(3px * var(--ui-scale));
+}
+
+.hhr-booth-chip {
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale));
+  padding: calc(3px * var(--ui-scale)) calc(5px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 2px solid var(--oak-light);
+  border-radius: calc(3px * var(--ui-scale));
+  color: var(--espresso-ink);
+  font-family: inherit;
+  font-size: calc(5.4px * var(--ui-scale));
+  cursor: pointer;
+  overflow: visible;
+}
+
+.hhr-booth-chip.is-selected {
+  background: #fff3cf;
+  border-color: var(--walnut-wood);
+  box-shadow: 0 0 0 1px var(--honey-gold);
+}
+
+.hhr-booth-mini-av {
+  position: relative;
+  width: calc(14px * var(--ui-scale));
+  height: calc(19px * var(--ui-scale));
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.hhr-booth-mini-av .hhr-avatar-body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  image-rendering: pixelated;
+}
+
+.hhr-booth-mini-av .hhr-avatar-acc {
+  position: absolute;
+  left: 6.25%;
+  width: 87.5%;
+  height: 45.45%;
+  object-fit: fill;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.hhr-postcard-preview-wrap {
+  max-height: 46vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--parchment-mid);
+  border: 2px solid var(--oak-wood);
+  border-radius: calc(4px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale));
+  display: block;
+  flex-shrink: 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hhr-postcard-img {
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  margin: 0 auto;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+.hhr-share-cta {
+  width: 100%;
+  padding: calc(6px * var(--ui-scale));
+  font-size: calc(6.5px * var(--ui-scale));
+  flex-shrink: 0;
+}
+
+.hhr-share-status {
+  padding: calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  background: #e1edd9;
+  border: 1px solid var(--sage-btn);
+  color: var(--espresso-ink);
+  font-size: calc(5.5px * var(--ui-scale));
+  text-align: center;
+  border-radius: calc(3px * var(--ui-scale));
+}
+
+.hhr-share-status.is-error {
+  background: #f3d7cf;
+  border-color: var(--terracotta-btn);
+  color: var(--terracotta-dark);
+}
+
+.hhr-stamp-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.hhr-stamp-card {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  background: var(--parchment-card);
+  border: 2px dashed var(--oak-wood);
+  border-radius: calc(4px * var(--ui-scale));
+}
+
+.hhr-stamp-av {
+  width: calc(16px * var(--ui-scale));
+  height: calc(22px * var(--ui-scale));
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.hhr-stamp-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: calc(5.5px * var(--ui-scale));
+  color: var(--espresso-ink);
+}
+
+.hhr-stamp-copy small {
+  color: var(--espresso-muted);
+  word-break: break-word;
+}
+
